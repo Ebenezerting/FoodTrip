@@ -1,0 +1,313 @@
+<template>
+	<view class="page">
+		<scroll-view class="tabs" :scroll-x="true" :show-scrollbar="false">
+			<view v-for="tab in tabs" :key="tab" class="tab" :class="current === tab ? 'tab-on' : ''" @click="pick(tab)">
+				<text class="tab-text" :class="current === tab ? 'tab-text-on' : ''">{{ tab }}</text>
+			</view>
+		</scroll-view>
+
+		<scroll-view class="scroller" scroll-y="true" :show-scrollbar="false">
+		<view v-if="shown.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+			<text class="empty-title">{{ orders.list.length === 0 ? '还没有订单' : '这个状态下没有订单' }}</text>
+			<view v-if="orders.list.length === 0" class="empty-btn" @click="goHome">
+				<text class="empty-btn-text">去点餐</text>
+			</view>
+		</view>
+
+		<view v-for="order in shown" :key="order.id" class="card" @click="openDetail(order.id)">
+			<view class="top">
+				<image class="shop-cover" :src="shopCover(order.shopId)" mode="aspectFill"></image>
+				<text class="shop" lines="1">{{ order.shopName }}</text>
+				<text class="status" :class="statusExtra(order.status)">{{ order.status }}</text>
+			</view>
+			<text class="summary" lines="1">{{ summary(order) }}</text>
+			<text v-if="order.refundStatus !== ''" class="refund">{{ order.refundStatus }}</text>
+			<view class="bottom">
+				<text class="time">{{ formatTime(order.createdAt) }}</text>
+				<text class="total">¥{{ money(order.total) }}</text>
+			</view>
+			<view class="actions">
+				<view v-if="order.status === '待支付'" class="act" @click.stop="pay(order.id)">
+					<text class="act-text">去支付</text>
+				</view>
+				<view v-if="order.status === '已送达' && order.reviewId === ''" class="act" @click.stop="review(order.id)">
+					<text class="act-text">去评价</text>
+				</view>
+				<view v-if="order.status !== '待支付'" class="act act-ghost" @click.stop="again(order)">
+					<text class="act-ghost-text">再来一单</text>
+				</view>
+			</view>
+		</view>
+		</scroll-view>
+		<app-tab current="order" />
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { formatTime, itemCount, money } from '../../common/format'
+	import { openMain } from '../../common/nav'
+	import { cart, hydrate, orders, reorder } from '../../common/store'
+	import type { Order, OrderStatus } from '../../common/types'
+
+	const tabs = ['全部', '待支付', '进行中', '待评价', '退款', '已取消']
+	const current = ref('全部')
+
+	onShow(() => {
+		hydrate()
+	})
+
+	const shown = computed((): Order[] => {
+		const list: Order[] = []
+		for (let i = 0; i < orders.list.length; i++) {
+			const order = orders.list[i]
+			if (match(order)) list.push(order)
+		}
+		return list
+	})
+
+	function shopCover(id: string): string {
+		const shop = findShop(id)
+		return shop != null ? shop.coverImage : ''
+	}
+
+	function match(order: Order): boolean {
+		if (current.value === '全部') return true
+		if (current.value === '待支付') return order.status === '待支付'
+		if (current.value === '进行中') return order.status === '已接单' || order.status === '骑手取餐' || order.status === '配送中'
+		if (current.value === '待评价') return order.status === '已送达' && order.reviewId === '' && order.refundStatus === ''
+		if (current.value === '退款') return order.refundStatus === '退款中' || order.refundStatus === '已退款'
+		return order.status === '已取消'
+	}
+
+	function pick(tab: string): void {
+		current.value = tab
+	}
+
+	function summary(order: Order): string {
+		if (order.items.length === 0) return order.id
+		const first = order.items[0].name + ' x' + order.items[0].count
+		if (order.items.length === 1) return first
+		return first + ' 等 ' + itemCount(order.items) + ' 件'
+	}
+
+	function statusExtra(status: OrderStatus): string {
+		if (status === '已取消') return 'status-off'
+		if (status === '已送达') return 'status-done'
+		if (status === '待支付') return 'status-pay'
+		return ''
+	}
+
+	function openDetail(id: string): void {
+		uni.navigateTo({ url: '/pages/order/detail?id=' + id })
+	}
+
+	function pay(id: string): void {
+		uni.navigateTo({ url: '/pages/order/pay?id=' + id })
+	}
+
+	function review(id: string): void {
+		uni.navigateTo({ url: '/pages/order/review?id=' + id })
+	}
+
+	function again(order: Order): void {
+		if (cart.lines.length > 0) {
+			uni.showModal({
+				title: '替换购物车',
+				content: '再来一单会用这份订单换掉当前购物车。',
+				confirmText: '替换',
+				success(res) {
+					if (res.confirm) doReorder(order)
+				}
+			})
+			return
+		}
+		doReorder(order)
+	}
+
+	function doReorder(order: Order): void {
+		if (!reorder(order)) {
+			uni.showToast({ title: '菜品已下架', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pages/cart/cart' })
+	}
+
+	function goHome(): void {
+		openMain('/pages/index/index')
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+	}
+
+	.scroller {
+		flex: 1;
+	}
+
+	.tabs {
+		flex-direction: row;
+		align-items: center;
+		width: 750rpx;
+		height: 88rpx;
+		padding: 0 24rpx;
+		background-color: #ffffff;
+	}
+
+	.tab {
+		flex-shrink: 0;
+		margin-right: 28rpx;
+		padding-bottom: 8rpx;
+	}
+
+	.tab-on {
+		border-bottom-width: 4rpx;
+		border-bottom-style: solid;
+		border-bottom-color: #0097ff;
+	}
+
+	.tab-text {
+		font-size: 28rpx;
+		color: #8a93a0;
+	}
+
+	.tab-text-on {
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.empty {
+		padding: 140rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; }
+	.empty-title {
+		margin-top: 16rpx;
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.empty-btn {
+		margin-top: 28rpx;
+		padding: 16rpx 40rpx;
+		border-radius: 999rpx;
+		background-color: #0097ff;
+	}
+
+	.empty-btn-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.card {
+		margin: 20rpx 32rpx 0 32rpx;
+		padding: 24rpx;
+		border-radius: 24rpx;
+		background-color: #ffffff;
+	}
+
+	.top {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.shop-cover {
+		width: 64rpx;
+		height: 64rpx;
+		border-radius: 12rpx;
+		margin-right: 12rpx;
+	}
+
+	.shop {
+		flex: 1;
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+		margin-right: 16rpx;
+	}
+
+	.status {
+		font-size: 26rpx;
+		color: #0097ff;
+		font-weight: 700;
+	}
+
+	.status-done {
+		color: #2f6b4f;
+	}
+
+	.status-off {
+		color: #8a93a0;
+	}
+
+	.status-pay {
+		color: #e23d2b;
+	}
+
+	.summary {
+		margin-top: 12rpx;
+		font-size: 26rpx;
+		color: #5c6773;
+	}
+
+	.bottom {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 16rpx;
+	}
+
+	.time {
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.total {
+		font-size: 32rpx;
+		color: #ff4b33;
+		font-weight: 700;
+	}
+
+	.refund {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #ff6a00;
+	}
+
+	.actions {
+		flex-direction: row;
+		justify-content: flex-end;
+		margin-top: 16rpx;
+	}
+
+	.act {
+		margin-left: 16rpx;
+		padding: 10rpx 22rpx;
+		border-radius: 999rpx;
+		background-color: #0097ff;
+	}
+
+	.act-ghost {
+		background-color: #ffffff;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #d5dbe3;
+	}
+
+	.act-text {
+		font-size: 24rpx;
+		color: #ffffff;
+	}
+
+	.act-ghost-text {
+		font-size: 24rpx;
+		color: #1c2430;
+	}
+</style>

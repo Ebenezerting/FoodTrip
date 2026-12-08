@@ -1,0 +1,66 @@
+<template>
+	<view class="page">
+		<view v-if="order == null" class="empty">
+			<text class="empty-text">没有这张订单</text>
+		</view>
+		<view v-else>
+			<view class="card">
+				<text class="name">{{ order.shopName }}</text>
+				<text class="line">{{ order.status }} · {{ order.id }}</text>
+				<text v-if="order.refundStatus !== ''" class="line">{{ order.refundStatus }}</text>
+			</view>
+			<view class="card">
+				<text class="label">想问什么</text>
+				<textarea class="area" v-model="text" placeholder="例如少了餐品、送得太慢" placeholder-class="ph" />
+			</view>
+			<view class="btn" @click="send">
+				<text class="btn-text">发给客服</text>
+			</view>
+			<text class="hint">问题只记在本机意见反馈里，不会真正发送。</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { addFeedback, findOrder, hydrate } from '../../common/store'
+	import type { Order } from '../../common/types'
+
+	const orderId = ref('')
+	const text = ref('')
+	const order = computed((): Order | null => findOrder(orderId.value))
+
+	onLoad((query) => {
+		hydrate()
+		orderId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+
+	function send(): void {
+		const current = order.value
+		if (current == null) return
+		const body = text.value.trim()
+		if (body.length < 4) {
+			uni.showToast({ title: '至少写 4 个字', icon: 'none' })
+			return
+		}
+		addFeedback('订单 ' + current.id + '：' + body)
+		uni.showToast({ title: '已记在本机', icon: 'success' })
+		setTimeout(() => {
+			uni.navigateBack()
+		}, 400)
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.empty { padding: 80rpx; align-items: center; }
+	.empty-text { font-size: 28rpx; color: #8a93a0; }
+	.card { margin: 24rpx 24rpx 0 24rpx; padding: 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.name { font-size: 32rpx; color: #191919; font-weight: 700; }
+	.line { margin-top: 8rpx; font-size: 26rpx; color: #5c6773; }
+	.label { font-size: 28rpx; color: #191919; font-weight: 700; }
+	.area { margin-top: 12rpx; height: 180rpx; font-size: 28rpx; color: #191919; }
+	.ph { color: #bbbbbb; font-size: 28rpx; }
+	.btn { margin: 32rpx 24rpx 0 24rpx; height: 88rpx; border-radius: 44rpx; background-color: #0097ff; align-items: center; justify-content: center; }
+	.btn-text { font-size: 30rpx; color: #ffffff; font-weight: 700; }
+	.hint { margin: 16rpx 40rpx; font-size: 22rpx; color: #8a93a0; }
+</style>

@@ -1,0 +1,36 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<image class="ico" src="/static/mine/avatar.jpg" mode="aspectFill"></image>
+			<text class="name">饭途</text>
+			<text class="sub">本机外卖演示 · 1.0</text>
+		</view>
+		<view class="card list">
+			<text class="line">商家、地址、红包、吃货豆、零钱和订单都存在这台设备上。</text>
+			<text class="line">支付、骑手、退款和发票都是模拟，不会产生真实交易。</text>
+			<text class="line">会员每件减 1 元，吃货卡每单减 5 元，100 吃货豆抵 1 元。</text>
+			<text class="line">登录验证码固定是 1234。</text>
+		</view>
+		<view class="link" @click="openFeedback">
+			<text class="link-text">意见反馈</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	function openFeedback(): void {
+		uni.navigateTo({ url: '/pages/mine/feedback' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.card { margin: 24rpx 24rpx 0 24rpx; padding: 32rpx 24rpx; border-radius: 16rpx; background-color: #ffffff; align-items: center; }
+	.list { align-items: flex-start; }
+	.ico { width: 120rpx; height: 120rpx; border-radius: 28rpx; }
+	.name { margin-top: 16rpx; font-size: 36rpx; color: #191919; font-weight: 700; }
+	.sub { margin-top: 8rpx; font-size: 24rpx; color: #8a93a0; }
+	.line { margin-top: 12rpx; font-size: 26rpx; color: #5c6773; }
+	.link { margin: 24rpx; height: 88rpx; border-radius: 16rpx; background-color: #ffffff; align-items: center; justify-content: center; }
+	.link-text { font-size: 30rpx; color: #0097ff; font-weight: 700; }
+</style>

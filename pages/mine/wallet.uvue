@@ -1,0 +1,73 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<image class="hero" src="/static/mine/cash.jpg" mode="aspectFill"></image>
+			<view class="card-copy">
+				<text class="k">零钱</text>
+				<text class="num">¥{{ money(wallet.balance) }}</text>
+				<text class="sub">结算时可选，抵扣本单剩余金额，不能提现</text>
+			</view>
+		</view>
+		<view class="block">
+			<text class="title">礼品卡</text>
+			<text class="line">结算页可选一张未使用的卡，按面额抵扣。</text>
+			<view v-for="item in wallet.gifts" :key="item.id" class="row">
+				<image class="ico" src="/static/mine/gift.jpg" mode="aspectFill"></image>
+				<text class="name">{{ item.title }}</text>
+				<text class="amt">¥{{ item.amount }}{{ item.used ? ' 已使用' : '' }}</text>
+			</view>
+		</view>
+		<view class="block">
+			<view class="row">
+				<image class="ico" src="/static/mine/coupon.jpg" mode="aspectFill"></image>
+				<view class="copy">
+					<text class="title tight">外卖红包</text>
+					<text class="line">未使用合计 ¥{{ couponYuan }}</text>
+				</view>
+			</view>
+			<text class="link" @click="openCoupon">去红包卡券看看</text>
+		</view>
+		<view class="block">
+			<text class="title">借钱</text>
+			<text class="line">饭途本地版不提供借钱、授信或贷款。这里不会收集资料，也不会产生额度。</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { money } from '../../common/format'
+	import { coupons, hydrate, wallet } from '../../common/store'
+
+	hydrate()
+	const couponYuan = computed((): number => {
+		let sum = 0
+		for (let i = 0; i < coupons.list.length; i++) {
+			if (!coupons.list[i].used) sum += coupons.list[i].cut
+		}
+		return sum
+	})
+
+	function openCoupon(): void {
+		uni.navigateTo({ url: '/pages/coupon/coupon' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.card { margin: 24rpx; padding: 24rpx; border-radius: 20rpx; background-color: #ffffff; flex-direction: row; align-items: center; }
+	.hero { width: 96rpx; height: 96rpx; border-radius: 24rpx; }
+	.card-copy { flex: 1; margin-left: 20rpx; }
+	.k { font-size: 26rpx; color: #8a93a0; }
+	.num { margin-top: 4rpx; font-size: 48rpx; color: #191919; font-weight: 700; }
+	.sub { margin-top: 4rpx; font-size: 24rpx; color: #8a93a0; }
+	.block { margin: 0 24rpx 16rpx 24rpx; padding: 8rpx 24rpx 16rpx 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.title { margin-top: 16rpx; font-size: 30rpx; color: #191919; font-weight: 700; }
+	.tight { margin-top: 0; }
+	.row { flex-direction: row; align-items: center; padding: 16rpx 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f2f3f5; }
+	.ico { width: 64rpx; height: 64rpx; border-radius: 16rpx; }
+	.copy { flex: 1; margin-left: 16rpx; }
+	.name { flex: 1; margin-left: 16rpx; font-size: 28rpx; color: #191919; }
+	.amt { font-size: 28rpx; color: #ff6a00; }
+	.line { margin-top: 6rpx; font-size: 26rpx; color: #5c6773; }
+	.link { margin-top: 12rpx; font-size: 26rpx; color: #0097ff; }
+</style>

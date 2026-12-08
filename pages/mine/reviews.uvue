@@ -1,0 +1,58 @@
+<template>
+	<view class="page">
+		<view v-if="list.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/review.jpg" mode="aspectFill"></image>
+			<text class="empty-title">还没有评价</text>
+			<text class="empty-sub">订单送达后可以评价</text>
+		</view>
+		<view v-for="item in list" :key="item.id" class="card" @click="openShop(item.shopId)">
+			<view class="top">
+				<text class="shop">{{ shopName(item.shopId) }}</text>
+				<text class="star">{{ stars(item.stars) }}</text>
+			</view>
+			<text class="text">{{ item.text === '' ? '未填写文字' : item.text }}</text>
+			<text v-if="item.tags.length > 0" class="tags">{{ item.tags.join(' ') }}</text>
+			<text class="time">{{ formatTime(item.createdAt) }}</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { formatTime } from '../../common/format'
+	import { hydrate, userReviews } from '../../common/store'
+	import type { Review } from '../../common/types'
+
+	hydrate()
+	const list = computed((): Review[] => userReviews.list)
+
+	function shopName(id: string): string {
+		const shop = findShop(id)
+		return shop == null ? '商家' : shop.name
+	}
+
+	function stars(n: number): string {
+		let text = ''
+		for (let i = 0; i < n; i++) text += '★'
+		return text
+	}
+
+	function openShop(id: string): void {
+		uni.navigateTo({ url: '/pages/shop/shop?id=' + id })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; padding-bottom: 24rpx; }
+	.empty { padding: 120rpx 32rpx; align-items: center; }
+	.empty-img { width: 160rpx; height: 160rpx; border-radius: 32rpx; }
+	.empty-title { margin-top: 16rpx; font-size: 32rpx; color: #191919; font-weight: 700; }
+	.empty-sub { margin-top: 8rpx; font-size: 26rpx; color: #8a93a0; }
+	.card { margin: 20rpx 24rpx 0 24rpx; padding: 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.top { flex-direction: row; align-items: center; }
+	.shop { flex: 1; font-size: 30rpx; color: #191919; font-weight: 700; }
+	.star { font-size: 24rpx; color: #ff6a00; }
+	.text { margin-top: 12rpx; font-size: 28rpx; color: #191919; }
+	.tags { margin-top: 8rpx; font-size: 22rpx; color: #0097ff; }
+	.time { margin-top: 8rpx; font-size: 22rpx; color: #8a93a0; }
+</style>

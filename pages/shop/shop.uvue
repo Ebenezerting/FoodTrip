@@ -1,0 +1,881 @@
+<template>
+	<view class="page">
+		<view v-if="shop == null" class="missing">
+			<text class="missing-text">没有这家店</text>
+		</view>
+		<view v-else class="page">
+			<view class="hero" :style="{ paddingTop: statusPad, backgroundColor: shop.coverColor }">
+				<view class="nav">
+					<text class="back" @click="back">〈</text>
+					<text class="nav-title" lines="1">{{ shop.name }}</text>
+					<text class="fav" @click="onFav">{{ favLabel }}</text>
+				</view>
+				<view class="hero-row">
+					<image class="hero-photo" :src="shop.coverImage" mode="aspectFill"></image>
+					<text class="hero-score">{{ shop.rating }}分</text>
+					<text class="hero-meta">月售{{ shop.monthSales }}</text>
+					<text class="hero-meta">{{ shop.minutes }}分钟</text>
+					<text class="hero-meta">{{ shop.distance }}</text>
+				</view>
+				<text class="hero-notice" lines="1">{{ shop.notice }}</text>
+			</view>
+
+			<view v-if="pageTab === '点餐'" class="coupons">
+				<view v-for="item in claimableCoupons" :key="item.id" class="coupon" @click="onClaim(item.id)">
+					<text class="coupon-cut">¥{{ item.cut }}</text>
+					<text class="coupon-name">{{ owned(item.id) ? '已领取' : '领券' }}</text>
+				</view>
+				<text v-if="promoText !== ''" class="coupon-promo">{{ promoText }}</text>
+			</view>
+
+			<view class="seg">
+				<view class="seg-item" @click="setPage('点餐')">
+					<text class="seg-text" :class="pageTab === '点餐' ? 'seg-on' : ''">点餐</text>
+					<view v-if="pageTab === '点餐'" class="seg-bar"></view>
+				</view>
+				<view class="seg-item" @click="setPage('评价')">
+					<text class="seg-text" :class="pageTab === '评价' ? 'seg-on' : ''">评价 {{ reviewList.length }}</text>
+					<view v-if="pageTab === '评价'" class="seg-bar"></view>
+				</view>
+				<view class="seg-item" @click="setPage('商家')">
+					<text class="seg-text" :class="pageTab === '商家' ? 'seg-on' : ''">商家</text>
+					<view v-if="pageTab === '商家'" class="seg-bar"></view>
+				</view>
+			</view>
+
+			<view v-if="pageTab === '点餐'" class="body">
+				<scroll-view class="side" scroll-y="true">
+					<view v-for="group in groups" :key="group" class="side-item" :class="group === activeGroup ? 'side-on' : ''" @click="pickGroup(group)">
+						<text class="side-text" :class="group === activeGroup ? 'side-text-on' : ''">{{ group }}</text>
+					</view>
+				</scroll-view>
+				<scroll-view class="goods" scroll-y="true">
+					<view v-for="dish in visibleDishes" :key="dish.id" class="dish">
+						<image class="dish-cover" :src="dish.image" mode="aspectFill"></image>
+						<view class="dish-main">
+							<text class="dish-name">{{ dish.name }}</text>
+							<text class="dish-desc" lines="1">{{ dish.desc }}</text>
+							<text class="dish-sales">月售{{ dish.monthSales }}</text>
+							<view class="dish-foot">
+								<view class="price-col">
+									<text class="price">¥{{ money(dish.price) }}</text>
+									<text v-if="showMember(dish.price)" class="vip-price">会员价¥{{ money(dish.price - 1) }}</text>
+								</view>
+								<view v-if="hasSpecs(dish)" class="spec-btn" @click="openDish(dish)">
+									<text class="spec-text">选规格</text>
+									<view v-if="countOf(dish.id) > 0" class="spec-badge">
+										<text class="spec-badge-text">{{ countOf(dish.id) }}</text>
+									</view>
+								</view>
+								<view v-else class="stepper">
+									<view v-if="countOf(dish.id) > 0" class="step" @click="dec(dish)">
+										<text class="step-minus">－</text>
+									</view>
+									<text v-if="countOf(dish.id) > 0" class="step-num">{{ countOf(dish.id) }}</text>
+									<view class="step step-add" @click="inc(dish)">
+										<text class="step-plus">＋</text>
+									</view>
+								</view>
+							</view>
+						</view>
+					</view>
+					<view class="goods-pad"></view>
+				</scroll-view>
+			</view>
+
+			<scroll-view v-if="pageTab === '评价'" class="panel" scroll-y="true">
+				<view v-for="item in reviewList" :key="item.id" class="review">
+					<view class="review-top">
+						<text class="review-user">{{ item.user }}</text>
+						<text class="review-star">{{ starText(item.stars) }}</text>
+					</view>
+					<text class="review-text">{{ item.text }}</text>
+					<text class="review-dish">{{ item.dish }}</text>
+				</view>
+			</scroll-view>
+
+			<scroll-view v-if="pageTab === '商家'" class="panel" scroll-y="true">
+				<view class="info-card">
+					<text class="info-label">位置</text>
+					<view class="map-box">
+						<web-view class="map-view" :src="shopMap"></web-view>
+					</view>
+					<text class="info-label">地址</text>
+					<text class="info-value">{{ shop.location }}</text>
+					<text class="info-label">电话</text>
+					<text class="info-value">{{ shop.phone }}</text>
+					<text class="info-label">营业时间</text>
+					<text class="info-value">{{ shop.hours }}</text>
+					<text class="info-label">公告</text>
+					<text class="info-value">{{ shop.notice }}</text>
+					<view class="call" @click="callShop">
+						<text class="call-text">联系商家</text>
+					</view>
+					<view class="call call-ghost" @click="openLicense">
+						<text class="call-ghost-text">食品安全信息</text>
+					</view>
+				</view>
+			</scroll-view>
+
+			<view v-if="bill.count > 0 && bill.shop != null && bill.shop.id === shop.id" class="bar">
+				<view class="bar-cart" @click="toggleDrawer">
+					<text class="bar-cart-text">购</text>
+					<view class="bar-badge">
+						<text class="bar-badge-text">{{ bill.count }}</text>
+					</view>
+				</view>
+				<view class="bar-mid" @click="toggleDrawer">
+					<text class="bar-price">¥{{ money(bill.total) }}</text>
+					<text class="bar-fee">配送¥{{ money(bill.deliveryFee) }}</text>
+				</view>
+				<view class="bar-go" :class="bill.lack > 0 ? 'bar-go-off' : ''" @click="checkout">
+					<text class="bar-go-text">{{ bill.lack > 0 ? '差¥' + money(bill.lack) + '起送' : '去结算' }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="drawer && shop != null" class="mask" @click="closeDrawer">
+			<view class="drawer" @click.stop="hold">
+				<view class="drawer-head">
+					<text class="drawer-title">已选商品</text>
+					<text class="drawer-clear" @click="onClear">清空</text>
+				</view>
+				<view v-for="line in cart.lines" :key="line.dishId + line.spec" class="drawer-line">
+					<image class="drawer-thumb" :src="dishImage(line.dishId)" mode="aspectFill"></image>
+					<text class="drawer-name">{{ line.name }}</text>
+					<text class="drawer-price">¥{{ money(line.price * line.count) }}</text>
+					<view class="stepper">
+						<view class="step" @click="changeLine(line, -1)">
+							<text class="step-minus">－</text>
+						</view>
+						<text class="step-num">{{ line.count }}</text>
+						<view class="step step-add" @click="changeLine(line, 1)">
+							<text class="step-plus">＋</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { claimableCoupons, dishImage, findShop } from '../../common/data'
+	import { money } from '../../common/format'
+	import { homePoint, mapSrc } from '../../common/geo'
+	import { addDish, cart, claimCoupon, clearCart, coupons, currentAddress, hydrate, isFavorite, isVip, lineKey, quote, recordFootprint, replaceCart, reviewsOf, setCount, toggleFavorite } from '../../common/store'
+	import type { CartLine, Dish, Review, Shop } from '../../common/types'
+
+	const shopId = ref('')
+	const pageTab = ref('点餐')
+	const activeGroup = ref('')
+	const drawer = ref(false)
+	const statusPad = ref('28px')
+	const bill = computed(() => quote())
+	const shop = computed((): Shop | null => findShop(shopId.value))
+	const reviewList = computed((): Review[] => reviewsOf(shopId.value))
+	const favLabel = computed(() => (isFavorite(shopId.value) ? '已收藏' : '收藏'))
+	const groups = computed((): string[] => {
+		const current = shop.value
+		if (current == null) return []
+		const names: string[] = []
+		for (let i = 0; i < current.dishes.length; i++) {
+			if (names.indexOf(current.dishes[i].group) < 0) names.push(current.dishes[i].group)
+		}
+		return names
+	})
+	const visibleDishes = computed((): Dish[] => {
+		const current = shop.value
+		if (current == null) return []
+		const group = activeGroup.value === '' ? (groups.value.length > 0 ? groups.value[0] : '') : activeGroup.value
+		return current.dishes.filter((dish) => dish.group === group)
+	})
+	const shopMap = computed((): string => {
+		const current = shop.value
+		if (current == null) return ''
+		const addr = currentAddress()
+		const user = addr != null ? { latitude: addr.latitude, longitude: addr.longitude } : homePoint
+		return mapSrc({ latitude: current.latitude, longitude: current.longitude }, user, null, current.name, '我的位置', '')
+	})
+	const promoText = computed((): string => {
+		const current = shop.value
+		if (current == null || current.promo == null) return ''
+		return '满' + current.promo.full + '减' + current.promo.cut
+	})
+
+	onLoad((query) => {
+		hydrate()
+		try {
+			const info = uni.getWindowInfo()
+			const height = info.statusBarHeight != null ? info.statusBarHeight : 20
+			statusPad.value = (height + 6) + 'px'
+		} catch (err) {
+			statusPad.value = '28px'
+		}
+		shopId.value = query != null && query.id != null ? String(query.id) : ''
+		recordFootprint(shopId.value)
+		const current = findShop(shopId.value)
+		if (current != null && current.dishes.length > 0) activeGroup.value = current.dishes[0].group
+	})
+
+	function setPage(name: string): void {
+		pageTab.value = name
+	}
+
+	function pickGroup(group: string): void {
+		activeGroup.value = group
+	}
+
+	function showMember(price: number): boolean {
+		return isVip() && price > 1
+	}
+
+	function hasSpecs(dish: Dish): boolean {
+		return dish.specs != null && dish.specs.length > 0
+	}
+
+	function countOf(dishId: string): number {
+		if (cart.shopId !== shopId.value) return 0
+		let count = 0
+		for (let i = 0; i < cart.lines.length; i++) {
+			if (cart.lines[i].dishId === dishId) count += cart.lines[i].count
+		}
+		return count
+	}
+
+	function owned(id: string): boolean {
+		for (let i = 0; i < coupons.list.length; i++) {
+			if (coupons.list[i].id === id) return true
+		}
+		return false
+	}
+
+	function onClaim(id: string): void {
+		if (owned(id)) {
+			uni.showToast({ title: '已经领过了', icon: 'none' })
+			return
+		}
+		claimCoupon(id)
+		uni.showToast({ title: '已领取', icon: 'none' })
+	}
+
+	function inc(dish: Dish): void {
+		const current = shop.value
+		if (current == null) return
+		const result = addDish(current, dish, '')
+		if (result === 'other-shop') {
+			uni.showModal({
+				title: '换一家店？',
+				content: '购物车里还有其他商家的菜，继续加购会先清空。',
+				confirmText: '清空并添加',
+				success(res) {
+					if (res.confirm) replaceCart(current, dish)
+				}
+			})
+		}
+	}
+
+	function dec(dish: Dish): void {
+		const line = cart.lines.find((item) => item.dishId === dish.id && item.spec === '')
+		if (line == null) return
+		setCount(lineKey(dish.id, ''), line.count - 1)
+	}
+
+	function openDish(dish: Dish): void {
+		uni.navigateTo({ url: '/pages/dish/dish?shopId=' + shopId.value + '&dishId=' + dish.id })
+	}
+
+	function changeLine(line: CartLine, delta: number): void {
+		setCount(lineKey(line.dishId, line.spec), line.count + delta)
+		if (cart.lines.length === 0) drawer.value = false
+	}
+
+	function toggleDrawer(): void {
+		drawer.value = !drawer.value
+	}
+
+	function closeDrawer(): void {
+		drawer.value = false
+	}
+
+	function hold(): void {}
+
+	function onClear(): void {
+		clearCart()
+		drawer.value = false
+	}
+
+	function checkout(): void {
+		if (bill.value.lack > 0) {
+			uni.showToast({ title: '还没到起送价', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pages/order/confirm' })
+	}
+
+	function onFav(): void {
+		const on = toggleFavorite(shopId.value)
+		uni.showToast({ title: on ? '已收藏' : '已取消收藏', icon: 'none' })
+	}
+
+	function starText(stars: number): string {
+		let text = ''
+		for (let i = 0; i < stars; i++) text += '★'
+		return text
+	}
+
+	function openLicense(): void {
+		if (shopId.value === '') return
+		uni.navigateTo({ url: '/pages/shop/license?id=' + shopId.value })
+	}
+
+	function callShop(): void {
+		const current = shop.value
+		if (current == null) return
+		uni.makePhoneCall({
+			phoneNumber: current.phone,
+			fail() {
+				uni.showToast({ title: current.phone, icon: 'none' })
+			}
+		})
+	}
+
+	function back(): void {
+		uni.navigateBack()
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		height: 100%;
+		background-color: #f5f5f5;
+	}
+
+	.missing {
+		padding: 120rpx;
+		align-items: center;
+	}
+
+	.missing-text {
+		font-size: 30rpx;
+		color: #191919;
+	}
+
+	.hero {
+		padding-left: 24rpx;
+		padding-right: 24rpx;
+		padding-bottom: 20rpx;
+	}
+
+	.nav {
+		flex-direction: row;
+		align-items: center;
+		height: 72rpx;
+	}
+
+	.back {
+		width: 56rpx;
+		font-size: 40rpx;
+		color: #ffffff;
+	}
+
+	.nav-title {
+		flex: 1;
+		font-size: 34rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.fav {
+		font-size: 24rpx;
+		color: #ffffff;
+		background-color: rgba(0, 0, 0, 0.18);
+		padding: 8rpx 16rpx;
+		border-radius: 999rpx;
+	}
+
+	.hero-row {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 8rpx;
+	}
+
+	.hero-photo {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 12rpx;
+		margin-right: 16rpx;
+	}
+
+	.hero-score {
+		font-size: 26rpx;
+		color: #ffe1a8;
+		font-weight: 700;
+		margin-right: 16rpx;
+	}
+
+	.hero-meta {
+		font-size: 22rpx;
+		color: #ffffff;
+		margin-right: 16rpx;
+	}
+
+	.hero-notice {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #ffffff;
+	}
+
+	.coupons {
+		flex-direction: row;
+		align-items: center;
+		background-color: #ffffff;
+		padding: 16rpx 24rpx;
+	}
+
+	.coupon {
+		flex-direction: row;
+		align-items: center;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #ffb3a8;
+		border-radius: 8rpx;
+		margin-right: 12rpx;
+		overflow: hidden;
+	}
+
+	.coupon-cut {
+		font-size: 22rpx;
+		color: #ff4b33;
+		padding: 6rpx 10rpx;
+	}
+
+	.coupon-name {
+		font-size: 22rpx;
+		color: #ffffff;
+		background-color: #ff4b33;
+		padding: 6rpx 10rpx;
+	}
+
+	.coupon-promo {
+		font-size: 22rpx;
+		color: #ff4b33;
+	}
+
+	.seg {
+		flex-direction: row;
+		background-color: #ffffff;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f0f0f0;
+	}
+
+	.seg-item {
+		flex: 1;
+		align-items: center;
+		padding-top: 16rpx;
+	}
+
+	.seg-text {
+		font-size: 28rpx;
+		color: #666666;
+	}
+
+	.seg-on {
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.seg-bar {
+		margin-top: 10rpx;
+		width: 40rpx;
+		height: 6rpx;
+		border-radius: 3rpx;
+		background-color: #00a6ff;
+	}
+
+	.body {
+		flex: 1;
+		flex-direction: row;
+	}
+
+	.side {
+		width: 168rpx;
+		background-color: #f4f4f4;
+	}
+
+	.side-item {
+		padding: 28rpx 12rpx;
+		align-items: center;
+	}
+
+	.side-on {
+		background-color: #ffffff;
+	}
+
+	.side-text {
+		font-size: 24rpx;
+		color: #666666;
+		text-align: center;
+	}
+
+	.side-text-on {
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.goods {
+		flex: 1;
+		background-color: #ffffff;
+		padding: 0 20rpx;
+	}
+
+	.dish {
+		flex-direction: row;
+		padding: 20rpx 0;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f5f5f5;
+	}
+
+	.dish-cover {
+		width: 140rpx;
+		height: 140rpx;
+		border-radius: 12rpx;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.dish-cover-text {
+		font-size: 40rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.dish-main {
+		flex: 1;
+		margin-left: 16rpx;
+	}
+
+	.dish-name {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.dish-desc {
+		margin-top: 4rpx;
+		font-size: 22rpx;
+		color: #999999;
+	}
+
+	.dish-sales {
+		margin-top: 4rpx;
+		font-size: 20rpx;
+		color: #bbbbbb;
+	}
+
+	.dish-foot {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 8rpx;
+	}
+
+	.price-col { flex-direction: row; align-items: center; }
+	.price {
+		font-size: 32rpx;
+		color: #ff4b33;
+		font-weight: 700;
+	}
+	.vip-price { margin-left: 8rpx; font-size: 20rpx; color: #0097ff; }
+
+	.spec-btn {
+		position: relative;
+		background-color: #00a6ff;
+		border-radius: 999rpx;
+		padding: 8rpx 16rpx;
+	}
+
+	.spec-text {
+		font-size: 22rpx;
+		color: #ffffff;
+	}
+
+	.spec-badge {
+		position: absolute;
+		top: -8rpx;
+		right: -8rpx;
+		background-color: #ff4b33;
+		border-radius: 16rpx;
+		padding: 0 6rpx;
+	}
+
+	.spec-badge-text {
+		font-size: 18rpx;
+		color: #ffffff;
+	}
+
+	.stepper {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.step {
+		width: 44rpx;
+		height: 44rpx;
+		border-radius: 22rpx;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #dddddd;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.step-add {
+		background-color: #00a6ff;
+		border-color: #00a6ff;
+	}
+
+	.step-minus {
+		font-size: 28rpx;
+		color: #666666;
+		line-height: 44rpx;
+	}
+
+	.step-plus {
+		font-size: 28rpx;
+		color: #ffffff;
+		line-height: 44rpx;
+	}
+
+	.step-num {
+		width: 44rpx;
+		text-align: center;
+		font-size: 26rpx;
+		color: #191919;
+	}
+
+	.goods-pad {
+		height: 24rpx;
+	}
+
+	.panel {
+		flex: 1;
+		background-color: #ffffff;
+	}
+
+	.review {
+		padding: 24rpx;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f5f5f5;
+	}
+
+	.review-top {
+		flex-direction: row;
+		justify-content: space-between;
+	}
+
+	.review-user {
+		font-size: 28rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.review-star {
+		font-size: 24rpx;
+		color: #ffb020;
+	}
+
+	.review-text {
+		margin-top: 8rpx;
+		font-size: 26rpx;
+		color: #333333;
+	}
+
+	.review-dish {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: #999999;
+	}
+
+	.info-card {
+		padding: 8rpx 32rpx 32rpx 32rpx;
+	}
+
+	.map-box {
+		height: 420rpx;
+		margin-top: 12rpx;
+		border-radius: 16rpx;
+		overflow: hidden;
+		background-color: #dbe7ef;
+	}
+
+	.map-view {
+		width: 686rpx;
+		height: 420rpx;
+	}
+
+	.info-label {
+		margin-top: 24rpx;
+		font-size: 22rpx;
+		color: #999999;
+	}
+
+	.info-value {
+		margin-top: 6rpx;
+		font-size: 28rpx;
+		color: #191919;
+	}
+
+	.call {
+		margin-top: 28rpx;
+		height: 80rpx;
+		border-radius: 40rpx;
+		background-color: #00a6ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.call-ghost { margin-top: 16rpx; background-color: #e7f3ff; }
+	.call-ghost-text { font-size: 28rpx; color: #0097ff; font-weight: 700; }
+	.call-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.bar {
+		position: relative;
+		height: 100rpx;
+		background-color: #2b2b2b;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 24rpx;
+	}
+
+	.bar-cart {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 36rpx;
+		background-color: #00a6ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.bar-cart-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.bar-badge {
+		position: absolute;
+		top: 8rpx;
+		left: 72rpx;
+		background-color: #ff4b33;
+		border-radius: 16rpx;
+		padding: 0 8rpx;
+	}
+
+	.bar-badge-text {
+		font-size: 18rpx;
+		color: #ffffff;
+	}
+
+	.bar-mid {
+		flex: 1;
+		margin-left: 20rpx;
+	}
+
+	.bar-price {
+		font-size: 34rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.bar-fee {
+		font-size: 20rpx;
+		color: #bbbbbb;
+	}
+
+	.bar-go {
+		width: 200rpx;
+		height: 100rpx;
+		background-color: #00a6ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.bar-go-off {
+		background-color: #666666;
+	}
+
+	.bar-go-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.45);
+		justify-content: flex-end;
+	}
+
+	.drawer {
+		background-color: #ffffff;
+		border-top-left-radius: 24rpx;
+		border-top-right-radius: 24rpx;
+		padding: 24rpx 24rpx 32rpx 24rpx;
+	}
+
+	.drawer-head {
+		flex-direction: row;
+		justify-content: space-between;
+		margin-bottom: 8rpx;
+	}
+
+	.drawer-title {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.drawer-clear {
+		font-size: 24rpx;
+		color: #999999;
+	}
+
+	.drawer-line {
+		flex-direction: row;
+		align-items: center;
+		padding: 16rpx 0;
+	}
+
+	.drawer-thumb {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 12rpx;
+		margin-right: 16rpx;
+	}
+
+	.drawer-name {
+		flex: 1;
+		font-size: 28rpx;
+		color: #191919;
+	}
+
+	.drawer-price {
+		font-size: 26rpx;
+		color: #ff4b33;
+		margin-right: 16rpx;
+	}
+</style>

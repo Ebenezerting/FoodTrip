@@ -1,0 +1,617 @@
+<template>
+	<view class="page">
+		<scroll-view class="scroller" scroll-y="true" :show-scrollbar="false">
+			<view class="hero" :style="{ paddingTop: statusPad }">
+				<view class="loc" @click="openAddress">
+					<text class="loc-badge">{{ addrLabel }}</text>
+					<text class="loc-text" lines="1">{{ addrText }}</text>
+					<text class="loc-arrow">▼</text>
+				</view>
+				<view class="search" @click="openSearch">
+					<view class="scan">
+						<view class="scan-c scan-tl"></view>
+						<view class="scan-c scan-tr"></view>
+						<view class="scan-c scan-bl"></view>
+						<view class="scan-c scan-br"></view>
+						<view class="scan-mid"></view>
+					</view>
+					<view class="search-line"></view>
+					<text class="search-text">{{ hotWords[0] }}</text>
+					<view class="search-btn">
+						<text class="search-btn-text">搜索</text>
+					</view>
+				</view>
+			</view>
+
+			<view class="sheet">
+				<view class="channels">
+					<view v-for="item in entries" :key="item.name" class="channel" @click="pickChannel(item)">
+						<image class="mark" :src="item.image" mode="aspectFill"></image>
+						<text class="channel-name">{{ item.name }}</text>
+					</view>
+				</view>
+
+				<view class="deals">
+					<view class="deal" @click="openCategory('快餐')">
+						<view class="deal-copy">
+							<text class="deal-kicker">附近好饭</text>
+							<text class="deal-name" lines="2">黄焖鸡 · 拉面</text>
+							<text class="deal-price">¥18 起</text>
+						</view>
+						<image class="deal-img" src="/static/food/tile-meal.jpg" mode="aspectFill"></image>
+					</view>
+					<view class="deal deal-last" @click="openCategory('奶茶')">
+						<view class="deal-copy">
+							<text class="deal-kicker">下午茶</text>
+							<text class="deal-name" lines="2">奶茶第二杯半价</text>
+							<text class="deal-price">¥15 起</text>
+						</view>
+						<image class="deal-img" src="/static/food/tile-tea.jpg" mode="aspectFill"></image>
+					</view>
+				</view>
+
+				<scroll-view class="tabs" scroll-x="true" :show-scrollbar="false">
+					<view v-for="item in feedTabs" :key="item" class="tab" @click="pickFeed(item)">
+						<text class="tab-text" :class="feed === item ? 'tab-on' : ''">{{ item }}</text>
+						<view v-if="feed === item" class="tab-bar"></view>
+					</view>
+				</scroll-view>
+
+				<view class="sorts">
+					<view v-for="item in sortTabs" :key="item" class="sort" @click="pickSort(item)">
+						<text class="sort-text" :class="sort === item ? 'sort-on' : ''">{{ item }}</text>
+					</view>
+				</view>
+
+				<scroll-view class="chips" scroll-x="true" :show-scrollbar="false">
+					<view class="chip" :class="lowFee ? 'chip-on' : ''" @click="toggleFee">
+						<text class="chip-text" :class="lowFee ? 'chip-text-on' : ''">低配送费</text>
+					</view>
+					<view class="chip" :class="fastOnly ? 'chip-on' : ''" @click="toggleFast">
+						<text class="chip-text" :class="fastOnly ? 'chip-text-on' : ''">30分钟达</text>
+					</view>
+					<view class="chip" :class="lowMin ? 'chip-on' : ''" @click="toggleLow">
+						<text class="chip-text" :class="lowMin ? 'chip-text-on' : ''">低起送</text>
+					</view>
+					<view class="chip" :class="promoOnly ? 'chip-on' : ''" @click="togglePromo">
+						<text class="chip-text" :class="promoOnly ? 'chip-text-on' : ''">有满减</text>
+					</view>
+				</scroll-view>
+
+				<view class="coupon-bar" @click="openCoupon">
+					<text class="coupon-cut">红包</text>
+					<text class="coupon-title" lines="1">全场红包和新客红包可以领取</text>
+					<text class="coupon-btn">去领取</text>
+				</view>
+
+				<view v-if="bill.count > 0 && bill.shop != null" class="cart-strip" @click="openCart">
+					<view class="cart-badge">
+						<text class="cart-badge-text">{{ bill.count }}</text>
+					</view>
+					<view class="cart-copy">
+						<text class="cart-shop" lines="1">{{ bill.shop.name }}</text>
+						<text class="cart-price">¥{{ money(bill.total) }}</text>
+					</view>
+					<text class="cart-go">去结算</text>
+				</view>
+
+				<view v-if="filtered.length === 0" class="empty">
+					<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+					<text class="empty-title">附近没有符合的商家</text>
+				</view>
+				<shop-card v-for="shop in filtered" :key="shop.id" :shopId="shop.id" />
+			</view>
+		</scroll-view>
+		<app-tab current="home" />
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { channels, hotWords, shops } from '../../common/data'
+	import { distanceMeters, money } from '../../common/format'
+	import { addressLine, cart, currentAddress, hydrate, quote } from '../../common/store'
+	import type { Shop } from '../../common/types'
+
+	type Entry = { name: string, category: string, image: string }
+
+	const feedTabs = ['全部', '快餐', '面食', '奶茶', '烧烤', '饺子', '川菜']
+	const sortTabs = ['综合排序', '销量', '距离', '评分']
+	const feed = ref('全部')
+	const sort = ref('综合排序')
+	const fastOnly = ref(false)
+	const lowMin = ref(false)
+	const lowFee = ref(false)
+	const promoOnly = ref(false)
+	const statusPad = ref('28px')
+	const bill = computed(() => quote())
+	const addrText = computed(() => addressLine(currentAddress()))
+	const addrLabel = computed((): string => {
+		const addr = currentAddress()
+		if (addr != null && addr.label !== '') return addr.label
+		return '送到'
+	})
+	const entries = computed((): Entry[] => {
+		const list: Entry[] = []
+		for (let i = 0; i < channels.length; i++) {
+			const item = channels[i]
+			list.push({ name: item.name, category: item.category, image: item.image })
+		}
+		list.push({ name: '热卖', category: '热卖', image: '/static/food/tile-meal.jpg' })
+		list.push({ name: '附近', category: '附近', image: '/static/food/ch-food.jpg' })
+		return list
+	})
+
+	hydrate()
+	onLoad(() => {
+		try {
+			const info = uni.getWindowInfo()
+			const height = info.statusBarHeight != null ? info.statusBarHeight : 20
+			statusPad.value = (height + 8) + 'px'
+		} catch (err) {
+			statusPad.value = '28px'
+		}
+	})
+	onShow(() => {
+		hydrate()
+	})
+
+	const filtered = computed((): Shop[] => {
+		const list: Shop[] = []
+		for (let i = 0; i < shops.length; i++) {
+			const shop = shops[i]
+			if (feed.value !== '全部' && shop.category !== feed.value) continue
+			if (fastOnly.value && shop.minutes > 30) continue
+			if (lowMin.value && shop.minPrice > 20) continue
+			if (lowFee.value && shop.deliveryFee > 3) continue
+			if (promoOnly.value && shop.promo == null) continue
+			list.push(shop)
+		}
+		if (sort.value === '销量') list.sort((a, b) => b.monthSales - a.monthSales)
+		else if (sort.value === '距离') list.sort((a, b) => distanceMeters(a.distance) - distanceMeters(b.distance))
+		else if (sort.value === '评分') list.sort((a, b) => b.rating - a.rating)
+		return list
+	})
+
+	function pickChannel(item: Entry): void {
+		if (item.category === '红包') {
+			openCoupon()
+			return
+		}
+		if (item.category === '热卖') {
+			sort.value = '销量'
+			feed.value = '全部'
+			return
+		}
+		if (item.category === '附近') {
+			sort.value = '距离'
+			feed.value = '全部'
+			return
+		}
+		openCategory(item.category === '全部' ? '美食' : item.category)
+	}
+
+	function openCategory(name: string): void {
+		uni.navigateTo({ url: '/pages/category/category?name=' + name })
+	}
+
+	function pickFeed(name: string): void {
+		feed.value = name
+	}
+
+	function pickSort(name: string): void {
+		sort.value = name
+	}
+
+	function toggleFast(): void {
+		fastOnly.value = !fastOnly.value
+	}
+
+	function toggleLow(): void {
+		lowMin.value = !lowMin.value
+	}
+
+	function toggleFee(): void {
+		lowFee.value = !lowFee.value
+	}
+
+	function togglePromo(): void {
+		promoOnly.value = !promoOnly.value
+	}
+
+	function openCart(): void {
+		if (cart.lines.length === 0) return
+		uni.navigateTo({ url: '/pages/order/confirm' })
+	}
+
+	function openAddress(): void {
+		uni.navigateTo({ url: '/pages/address/list' })
+	}
+
+	function openSearch(): void {
+		uni.navigateTo({ url: '/pages/search/search' })
+	}
+
+	function openCoupon(): void {
+		uni.navigateTo({ url: '/pages/coupon/coupon' })
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f5f5;
+	}
+
+	.scroller {
+		flex: 1;
+	}
+
+	.hero {
+		background-color: #ffffff;
+		padding-left: 24rpx;
+		padding-right: 24rpx;
+		padding-bottom: 16rpx;
+	}
+
+	.loc {
+		flex-direction: row;
+		align-items: center;
+		padding-top: 8rpx;
+	}
+
+	.loc-badge {
+		font-size: 22rpx;
+		line-height: 32rpx;
+		color: #0097ff;
+		background-color: #e7f6ff;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #b9e3ff;
+		border-radius: 8rpx;
+		padding: 0 10rpx;
+		margin-right: 10rpx;
+	}
+
+	.loc-text {
+		font-size: 34rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.loc-arrow {
+		font-size: 16rpx;
+		color: #191919;
+		margin-left: 8rpx;
+	}
+
+	.search {
+		margin-top: 18rpx;
+		height: 76rpx;
+		border-radius: 18rpx;
+		background-color: #ffffff;
+		border-width: 2px;
+		border-style: solid;
+		border-color: #0097ff;
+		flex-direction: row;
+		align-items: center;
+		padding-right: 8rpx;
+	}
+
+	.scan {
+		width: 36rpx;
+		height: 36rpx;
+		margin-left: 18rpx;
+		position: relative;
+	}
+
+	.scan-c {
+		position: absolute;
+		width: 12rpx;
+		height: 12rpx;
+		border-style: solid;
+		border-color: #0097ff;
+		border-left-width: 0;
+		border-right-width: 0;
+		border-top-width: 0;
+		border-bottom-width: 0;
+	}
+
+	.scan-tl {
+		left: 0;
+		top: 0;
+		border-left-width: 2px;
+		border-top-width: 2px;
+	}
+
+	.scan-tr {
+		right: 0;
+		top: 0;
+		border-right-width: 2px;
+		border-top-width: 2px;
+	}
+
+	.scan-bl {
+		left: 0;
+		bottom: 0;
+		border-left-width: 2px;
+		border-bottom-width: 2px;
+	}
+
+	.scan-br {
+		right: 0;
+		bottom: 0;
+		border-right-width: 2px;
+		border-bottom-width: 2px;
+	}
+
+	.scan-mid {
+		position: absolute;
+		left: 6rpx;
+		top: 16rpx;
+		width: 24rpx;
+		height: 2px;
+		background-color: #0097ff;
+	}
+
+	.search-line {
+		width: 1px;
+		height: 28rpx;
+		margin-left: 14rpx;
+		margin-right: 14rpx;
+		background-color: #d5dbe3;
+	}
+
+	.search-text {
+		flex: 1;
+		font-size: 30rpx;
+		color: #191919;
+	}
+
+	.search-btn {
+		height: 60rpx;
+		padding: 0 28rpx;
+		border-radius: 14rpx;
+		background-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.search-btn-text {
+		font-size: 26rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.sheet {
+		background-color: #f5f5f5;
+	}
+
+	.channels {
+		flex-direction: row;
+		flex-wrap: wrap;
+		background-color: #ffffff;
+		padding: 8rpx 0 20rpx 0;
+	}
+
+	.channel {
+		width: 150rpx;
+		align-items: center;
+		margin-top: 16rpx;
+	}
+
+	.mark {
+		width: 88rpx;
+		height: 88rpx;
+		border-radius: 44rpx;
+	}
+
+	.channel-name {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #191919;
+	}
+
+	.deals {
+		flex-direction: row;
+		margin: 16rpx 24rpx 0 24rpx;
+	}
+
+	.deal {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		background-color: #ffffff;
+		border-radius: 16rpx;
+		padding: 16rpx;
+		margin-right: 12rpx;
+	}
+
+	.deal-last {
+		margin-right: 0;
+	}
+
+	.deal-copy {
+		flex: 1;
+		margin-right: 8rpx;
+	}
+
+	.deal-kicker {
+		font-size: 22rpx;
+		color: #0097ff;
+		font-weight: 700;
+	}
+
+	.deal-name {
+		margin-top: 6rpx;
+		font-size: 26rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.deal-price {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+		color: #ff4b33;
+		font-weight: 700;
+	}
+
+	.deal-img {
+		width: 112rpx;
+		height: 112rpx;
+		border-radius: 12rpx;
+	}
+
+	.tabs {
+		flex-direction: row;
+		margin-top: 8rpx;
+		padding: 8rpx 12rpx 0 12rpx;
+		background-color: #f5f5f5;
+	}
+
+	.tab {
+		padding: 12rpx 18rpx 8rpx 18rpx;
+		align-items: center;
+	}
+
+	.tab-text {
+		font-size: 28rpx;
+		color: #666666;
+	}
+
+	.tab-on {
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.sorts { flex-direction: row; padding: 4rpx 8rpx 0 8rpx; }
+	.sort { flex: 1; align-items: center; padding: 12rpx 0; }
+	.sort-text { font-size: 24rpx; color: #666666; text-align: center; }
+	.sort-on { color: #0097ff; font-weight: 700; }
+	.tab-bar {
+		margin-top: 8rpx;
+		width: 36rpx;
+		height: 6rpx;
+		border-radius: 3rpx;
+		background-color: #00a6ff;
+	}
+
+	.chips {
+		flex-direction: row;
+		padding: 8rpx 24rpx 4rpx 24rpx;
+	}
+
+	.chip {
+		margin-right: 12rpx;
+		padding: 8rpx 18rpx;
+		border-radius: 999rpx;
+		background-color: #ffffff;
+	}
+
+	.chip-on {
+		background-color: #e7f6ff;
+	}
+
+	.chip-text {
+		font-size: 22rpx;
+		color: #666666;
+	}
+
+	.chip-text-on {
+		color: #0097ff;
+		font-weight: 700;
+	}
+
+	.coupon-bar {
+		flex-direction: row;
+		align-items: center;
+		margin: 12rpx 24rpx 16rpx 24rpx;
+		padding: 16rpx 16rpx 16rpx 20rpx;
+		border-radius: 16rpx;
+		background-color: #e7f6ff;
+	}
+
+	.coupon-cut {
+		font-size: 22rpx;
+		color: #ffffff;
+		background-color: #ff4b33;
+		border-radius: 8rpx;
+		padding: 4rpx 10rpx;
+		margin-right: 12rpx;
+	}
+
+	.coupon-title {
+		flex: 1;
+		font-size: 24rpx;
+		color: #191919;
+	}
+
+	.coupon-btn {
+		font-size: 22rpx;
+		color: #ffffff;
+		background-color: #0097ff;
+		border-radius: 999rpx;
+		padding: 8rpx 16rpx;
+		margin-left: 12rpx;
+	}
+
+	.cart-strip {
+		margin: 0 24rpx 16rpx 24rpx;
+		height: 88rpx;
+		border-radius: 44rpx;
+		background-color: #2b2b2b;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 12rpx 0 20rpx;
+	}
+
+	.cart-badge {
+		width: 48rpx;
+		height: 48rpx;
+		border-radius: 24rpx;
+		background-color: #00a6ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.cart-badge-text {
+		font-size: 24rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.cart-copy {
+		flex: 1;
+		margin-left: 16rpx;
+	}
+
+	.cart-shop {
+		font-size: 22rpx;
+		color: #dddddd;
+	}
+
+	.cart-price {
+		font-size: 30rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.cart-go {
+		font-size: 26rpx;
+		color: #ffffff;
+		background-color: #00a6ff;
+		padding: 12rpx 24rpx;
+		border-radius: 999rpx;
+	}
+
+	.empty {
+		padding: 40rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.empty-title {
+		font-size: 28rpx;
+		color: #999999;
+	}
+</style>

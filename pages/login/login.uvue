@@ -1,0 +1,70 @@
+<template>
+	<view class="page">
+		<view class="brand">
+			<image class="logo" src="/static/mine/avatar.jpg" mode="aspectFill"></image>
+			<text class="hello">登录饭途</text>
+			<text class="sub">手机号验证码登录，验证码固定是 1234</text>
+		</view>
+		<view class="card">
+			<input class="input" v-model="phone" type="number" placeholder="手机号" placeholder-class="ph" />
+			<view class="code-row">
+				<input class="input code" v-model="code" type="number" placeholder="验证码" placeholder-class="ph" />
+				<text class="send" @click="send">获取验证码</text>
+			</view>
+		</view>
+		<view class="btn" @click="submit">
+			<text class="btn-text">登录</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { hydrate, loginAccount } from '../../common/store'
+
+	const phone = ref('')
+	const code = ref('')
+
+	onLoad(() => {
+		hydrate()
+	})
+
+	function send(): void {
+		if (String(phone.value).trim().length < 6) {
+			uni.showToast({ title: '请先填手机号', icon: 'none' })
+			return
+		}
+		uni.showToast({ title: '验证码 1234', icon: 'none' })
+	}
+
+	function submit(): void {
+		if (String(phone.value).trim().length < 6) {
+			uni.showToast({ title: '手机号不对', icon: 'none' })
+			return
+		}
+		if (String(code.value).trim() !== '1234') {
+			uni.showToast({ title: '验证码是 1234', icon: 'none' })
+			return
+		}
+		loginAccount(String(phone.value).trim())
+		uni.showToast({ title: '登录成功', icon: 'success' })
+		setTimeout(() => {
+			uni.navigateBack()
+		}, 400)
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #ffffff; }
+	.brand { padding: 72rpx 40rpx 24rpx 40rpx; }
+	.logo { width: 96rpx; height: 96rpx; border-radius: 24rpx; }
+	.hello { margin-top: 24rpx; font-size: 44rpx; color: #191919; font-weight: 700; }
+	.sub { margin-top: 8rpx; font-size: 24rpx; color: #999999; }
+	.card { margin: 24rpx 40rpx 0 40rpx; }
+	.input { height: 96rpx; font-size: 32rpx; color: #191919; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f0f0f0; }
+	.code-row { flex-direction: row; align-items: center; }
+	.code { flex: 1; }
+	.ph { color: #bbbbbb; font-size: 30rpx; }
+	.send { font-size: 26rpx; color: #00a6ff; margin-left: 16rpx; }
+	.btn { margin: 48rpx 40rpx 0 40rpx; height: 88rpx; border-radius: 44rpx; background-color: #00a6ff; align-items: center; justify-content: center; }
+	.btn-text { font-size: 32rpx; color: #ffffff; font-weight: 700; }
+</style>

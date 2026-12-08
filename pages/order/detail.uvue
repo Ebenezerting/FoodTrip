@@ -1,0 +1,527 @@
+<template>
+	<view class="page">
+		<scroll-view class="scroller" scroll-y="true" :show-scrollbar="false">
+		<view v-if="order == null" class="empty">
+			<text class="empty-title">找不到这张订单</text>
+		</view>
+		<view v-else>
+			<view class="card">
+				<text class="status">{{ order.status }}</text>
+				<text class="status-sub">{{ statusHint }}</text>
+				<view v-if="order.status !== '已取消' && order.status !== '待支付'" class="steps">
+					<view v-for="(step, index) in steps" :key="step" class="step">
+						<view class="dot" :class="stepIndex >= index ? 'dot-on' : ''"></view>
+						<text class="step-text" :class="stepIndex >= index ? 'step-text-on' : ''">{{ step }}</text>
+					</view>
+				</view>
+			</view>
+
+			<view v-if="mapSrc !== ''" class="card">
+				<text class="label">配送地图</text>
+				<view class="map-box">
+					<web-view class="map-view" :src="mapSrc"></web-view>
+				</view>
+				<text class="map-note">橙色是商家，蓝色是收货地址，绿色是骑手。</text>
+			</view>
+
+			<view v-if="showRider" class="card">
+				<text class="label">骑手</text>
+				<text class="addr">{{ order.riderName }}</text>
+				<text class="contact">{{ order.riderPhone }}</text>
+				<view class="mini" @click="callRider">
+					<text class="mini-text">联系骑手</text>
+				</view>
+			</view>
+
+			<view class="card">
+				<text class="label">收货</text>
+				<text class="addr">{{ order.address }}</text>
+				<text class="contact">{{ order.contact }}</text>
+				<text class="remark">{{ order.deliverType }} · {{ order.tableware }} · {{ order.payMethod }}</text>
+				<text v-if="order.remark !== ''" class="remark">备注：{{ order.remark }}</text>
+				<text v-if="order.invoice !== ''" class="remark">发票：{{ order.invoice }}</text>
+				<text v-if="order.refundStatus !== ''" class="remark">退款：{{ order.refundStatus }}</text>
+				<text v-if="order.cancelReason !== ''" class="remark">取消原因：{{ order.cancelReason }}</text>
+			</view>
+
+			<view class="card">
+				<text class="shop">{{ order.shopName }}</text>
+				<view v-for="line in order.items" :key="line.dishId" class="line">
+					<image class="thumb" :src="dishImage(line.dishId)" mode="aspectFill"></image>
+					<text class="line-name">{{ line.name }}</text>
+					<text class="line-count">x{{ line.count }}</text>
+					<text class="line-price">¥{{ money(line.price * line.count) }}</text>
+				</view>
+				<view class="fee">
+					<text class="fee-label">商品金额</text>
+					<text class="fee-value">¥{{ money(order.goodsAmount) }}</text>
+				</view>
+				<view v-if="order.discount > 0" class="fee">
+					<text class="fee-label">店铺满减</text>
+					<text class="fee-cut">-¥{{ money(order.discount) }}</text>
+				</view>
+				<view v-if="order.couponCut > 0" class="fee">
+					<text class="fee-label">红包</text>
+					<text class="fee-cut">-¥{{ money(order.couponCut) }}</text>
+				</view>
+				<view class="fee">
+					<text class="fee-label">配送费</text>
+					<text class="fee-value">¥{{ money(order.deliveryFee) }}</text>
+				</view>
+				<view v-if="num(order.memberCut) > 0" class="fee">
+					<text class="fee-label">会员优惠</text>
+					<text class="fee-cut">-¥{{ money(num(order.memberCut)) }}</text>
+				</view>
+				<view v-if="num(order.cardCut) > 0" class="fee">
+					<text class="fee-label">吃货卡</text>
+					<text class="fee-cut">-¥{{ money(num(order.cardCut)) }}</text>
+				</view>
+				<view v-if="num(order.beanCut) > 0" class="fee">
+					<text class="fee-label">吃货豆</text>
+					<text class="fee-cut">-¥{{ money(num(order.beanCut)) }}</text>
+				</view>
+				<view v-if="num(order.giftCut) > 0" class="fee">
+					<text class="fee-label">礼品卡</text>
+					<text class="fee-cut">-¥{{ money(num(order.giftCut)) }}</text>
+				</view>
+				<view v-if="num(order.balanceCut) > 0" class="fee">
+					<text class="fee-label">零钱</text>
+					<text class="fee-cut">-¥{{ money(num(order.balanceCut)) }}</text>
+				</view>
+				<view class="total-row">
+					<text class="total-label">实付</text>
+					<text class="total">¥{{ money(order.total) }}</text>
+				</view>
+				<text class="time">{{ formatTime(order.createdAt) }} · {{ order.id }}</text>
+			</view>
+
+			<view class="actions">
+				<view v-if="order.status === '待支付'" class="btn" @click="goPay">
+					<text class="btn-text">去支付</text>
+				</view>
+				<view v-if="canCancel" class="btn btn-ghost" @click="onCancel">
+					<text class="btn-ghost-text">取消订单</text>
+				</view>
+				<view v-if="advanceText !== ''" class="btn" @click="onAdvance">
+					<text class="btn-text">{{ advanceText }}</text>
+				</view>
+				<view v-if="order.status === '已送达' && order.reviewId === ''" class="btn" @click="goReview">
+					<text class="btn-text">评价</text>
+				</view>
+				<view v-if="order.status !== '待支付' && order.status !== '已取消' && order.refundStatus !== '已退款'" class="btn btn-ghost" @click="goRefund">
+					<text class="btn-ghost-text">申请退款</text>
+				</view>
+				<view v-if="canUrge" class="btn btn-ghost" @click="onUrge">
+					<text class="btn-ghost-text">催单</text>
+				</view>
+				<view v-if="order.status !== '待支付'" class="btn btn-ghost" @click="onReorder">
+					<text class="btn-ghost-text">再来一单</text>
+				</view>
+			</view>
+		</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { dishImage, findShop } from '../../common/data'
+	import { formatTime, money } from '../../common/format'
+	import { homePoint, mapSrc as buildMapSrc, pointFromText, riderOnRoute } from '../../common/geo'
+	import type { GeoPoint } from '../../common/geo'
+	import { advanceOrder, book, cancelOrder, cart, findOrder, hydrate, reorder } from '../../common/store'
+
+	function num(value: number | undefined): number {
+		return typeof value === 'number' ? value : 0
+	}
+	import type { Order, OrderStatus } from '../../common/types'
+
+	const orderId = ref('')
+	const steps = ['已接单', '骑手取餐', '配送中', '已送达']
+	const reasons = ['不想要了', '地址选错了', '商品选错了', '其他原因']
+	const order = computed((): Order | null => findOrder(orderId.value))
+	const stepIndex = computed((): number => {
+		const current = order.value
+		if (current == null) return -1
+		return steps.indexOf(current.status)
+	})
+	const mapSrc = computed((): string => {
+		const current = order.value
+		if (current == null || current.status === '已取消') return ''
+		const shop = findShop(current.shopId)
+		const shopPoint: GeoPoint = shop != null ? { latitude: shop.latitude, longitude: shop.longitude } : homePoint
+		const userPoint = pointFor(current.address)
+		const rider = riderOnRoute(current.status, shopPoint, userPoint)
+		const riderName = rider != null ? current.riderName : ''
+		return buildMapSrc(shopPoint, userPoint, rider, current.shopName, '收货地址', riderName)
+	})
+	const showRider = computed((): boolean => {
+		const current = order.value
+		if (current == null) return false
+		return current.status === '骑手取餐' || current.status === '配送中' || current.status === '已送达'
+	})
+	const urgedId = ref('')
+	const canUrge = computed((): boolean => {
+		const current = order.value
+		if (current == null) return false
+		return current.status === '已接单' || current.status === '骑手取餐' || current.status === '配送中'
+	})
+	const canCancel = computed((): boolean => {
+		const current = order.value
+		if (current == null) return false
+		return current.status === '待支付' || current.status === '已接单'
+	})
+	const advanceText = computed((): string => {
+		const current = order.value
+		if (current == null) return ''
+		if (current.status === '已接单') return '骑手已取餐'
+		if (current.status === '骑手取餐') return '开始配送'
+		if (current.status === '配送中') return '确认送达'
+		return ''
+	})
+	const statusHint = computed((): string => {
+		const current = order.value
+		if (current == null) return ''
+		if (current.status === '待支付') return '订单已提交，支付后商家才会接单。'
+		if (current.status === '已接单') return '商家已接单。取餐前可以取消，红包会退回。'
+		if (current.status === '骑手取餐') return orderRider(current) + ' 已到店取餐。'
+		if (current.status === '配送中') return orderRider(current) + ' 正在送往收货地址。'
+		if (current.status === '已送达') return current.reviewId === '' ? '餐已送达，可以评价这次订单。' : '感谢评价。'
+		return '订单已取消。' + (current.cancelReason === '' ? '' : '原因：' + current.cancelReason)
+	})
+
+	function pointFor(text: string): GeoPoint {
+		for (let i = 0; i < book.list.length; i++) {
+			const item = book.list[i]
+			if (item.area !== '' && text.indexOf(item.area) >= 0) {
+				return { latitude: item.latitude, longitude: item.longitude }
+			}
+		}
+		if (text === '') return homePoint
+		return pointFromText(text)
+	}
+
+	function orderRider(current: Order): string {
+		return current.riderName
+	}
+
+	onLoad((query) => {
+		hydrate()
+		orderId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+
+	function onUrge(): void {
+		if (urgedId.value === orderId.value) {
+			uni.showToast({ title: '已经催过了', icon: 'none' })
+			return
+		}
+		urgedId.value = orderId.value
+		uni.showToast({ title: '已提醒商家加快', icon: 'none' })
+	}
+
+	function onAdvance(): void {
+		advanceOrder(orderId.value)
+	}
+
+	function onCancel(): void {
+		uni.showActionSheet({
+			itemList: reasons,
+			success(res) {
+				const ok = cancelOrder(orderId.value, reasons[res.tapIndex])
+				if (!ok) uni.showToast({ title: '当前状态不能取消', icon: 'none' })
+			}
+		})
+	}
+
+	function goPay(): void {
+		uni.navigateTo({ url: '/pages/order/pay?id=' + orderId.value })
+	}
+
+	function goReview(): void {
+		uni.navigateTo({ url: '/pages/order/review?id=' + orderId.value })
+	}
+
+	function goRefund(): void {
+		uni.navigateTo({ url: '/pages/order/refund?id=' + orderId.value })
+	}
+
+	function callRider(): void {
+		const current = order.value
+		if (current == null) return
+		uni.makePhoneCall({
+			phoneNumber: current.riderPhone,
+			fail() {
+				uni.showToast({ title: current.riderPhone, icon: 'none' })
+			}
+		})
+	}
+
+	function onReorder(): void {
+		const current = order.value
+		if (current == null) return
+		if (cart.lines.length > 0) {
+			uni.showModal({
+				title: '替换购物车',
+				content: '再来一单会用这份订单换掉当前购物车。',
+				confirmText: '替换',
+				success(res) {
+					if (res.confirm) doReorder(current)
+				}
+			})
+			return
+		}
+		doReorder(current)
+	}
+
+	function doReorder(current: Order): void {
+		if (!reorder(current)) {
+			uni.showToast({ title: '菜品已下架，没法再来一单', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pages/cart/cart' })
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+	}
+
+	.scroller {
+		flex: 1;
+	}
+
+	.map-box {
+		height: 420rpx;
+		margin-top: 16rpx;
+		border-radius: 16rpx;
+		overflow: hidden;
+		background-color: #dbe7ef;
+	}
+
+	.map-view {
+		width: 654rpx;
+		height: 420rpx;
+	}
+
+	.map-note {
+		margin-top: 12rpx;
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.empty {
+		padding: 120rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-title {
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.card {
+		margin: 20rpx 32rpx 0 32rpx;
+		padding: 24rpx;
+		border-radius: 24rpx;
+		background-color: #ffffff;
+	}
+
+	.status {
+		font-size: 40rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.status-sub {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+
+	.steps {
+		flex-direction: row;
+		margin-top: 24rpx;
+	}
+
+	.step {
+		flex: 1;
+		align-items: center;
+	}
+
+	.dot {
+		width: 18rpx;
+		height: 18rpx;
+		border-radius: 9rpx;
+		background-color: #d5dbe3;
+	}
+
+	.dot-on {
+		background-color: #0097ff;
+	}
+
+	.step-text {
+		margin-top: 8rpx;
+		font-size: 20rpx;
+		color: #a8b0ba;
+	}
+
+	.step-text-on {
+		color: #0097ff;
+		font-weight: 700;
+	}
+
+	.label {
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.addr {
+		margin-top: 8rpx;
+		font-size: 30rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.contact {
+		margin-top: 6rpx;
+		font-size: 24rpx;
+		color: #5c6773;
+	}
+
+	.remark {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+		color: #5c6773;
+	}
+
+	.mini {
+		margin-top: 16rpx;
+		align-self: flex-start;
+		padding: 8rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: #e7f5ff;
+	}
+
+	.mini-text {
+		font-size: 24rpx;
+		color: #0097ff;
+	}
+
+	.shop {
+		font-size: 30rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+		padding-top: 16rpx;
+	}
+
+	.thumb {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 12rpx;
+		margin-right: 16rpx;
+	}
+
+	.line-name {
+		flex: 1;
+		font-size: 28rpx;
+		color: #1c2430;
+	}
+
+	.line-count {
+		width: 72rpx;
+		text-align: right;
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.line-price {
+		width: 140rpx;
+		text-align: right;
+		font-size: 26rpx;
+		color: #1c2430;
+	}
+
+	.fee {
+		flex-direction: row;
+		justify-content: space-between;
+		padding-top: 16rpx;
+	}
+
+	.fee-label {
+		font-size: 26rpx;
+		color: #5c6773;
+	}
+
+	.fee-value {
+		font-size: 26rpx;
+		color: #1c2430;
+	}
+
+	.fee-cut {
+		font-size: 26rpx;
+		color: #e23d2b;
+	}
+
+	.total-row {
+		flex-direction: row;
+		justify-content: flex-end;
+		align-items: center;
+		margin-top: 18rpx;
+	}
+
+	.total-label {
+		font-size: 26rpx;
+		color: #5c6773;
+		margin-right: 12rpx;
+	}
+
+	.total {
+		font-size: 36rpx;
+		color: #e23d2b;
+		font-weight: 700;
+	}
+
+	.time {
+		margin-top: 12rpx;
+		font-size: 22rpx;
+		color: #a8b0ba;
+	}
+
+	.actions {
+		margin: 8rpx 32rpx 40rpx 32rpx;
+	}
+
+	.btn {
+		margin-top: 16rpx;
+		height: 88rpx;
+		border-radius: 44rpx;
+		background-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.btn-ghost {
+		background-color: #ffffff;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #d5dbe3;
+	}
+
+	.btn-text {
+		font-size: 30rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.btn-ghost-text {
+		font-size: 30rpx;
+		color: #1c2430;
+	}
+</style>

@@ -1,0 +1,65 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<image class="ico" src="/static/mine/coupon.jpg" mode="aspectFill"></image>
+			<text class="title">兑换红包</text>
+			<input class="input" v-model="code" placeholder="输入兑换码，试试 饭途5" placeholder-class="ph" />
+			<view class="btn" @click="submit">
+				<text class="btn-text">兑换</text>
+			</view>
+		</view>
+		<text class="tip">兑换码只在本机生效。饭途5 是满 20 减 5，饭途8 是满 30 减 8。每个码只能用一次。</text>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { grantCoupon, hydrate, wallet } from '../../common/store'
+	import type { Coupon } from '../../common/types'
+
+	const code = ref('')
+	hydrate()
+
+	function submit(): void {
+		const value = code.value.trim()
+		let cut = 0
+		let min = 0
+		if (value === '饭途5') {
+			cut = 5
+			min = 20
+		} else if (value === '饭途8') {
+			cut = 8
+			min = 30
+		}
+		if (cut === 0) {
+			uni.showToast({ title: '兑换码不对', icon: 'none' })
+			return
+		}
+		const coupon: Coupon = {
+			id: 'redeem-' + value,
+			title: '兑换红包',
+			cut: cut,
+			min: min,
+			shopId: '',
+			expire: wallet.vipUntil,
+			used: false
+		}
+		if (!grantCoupon(coupon)) {
+			uni.showToast({ title: '这个码已经兑过了', icon: 'none' })
+			return
+		}
+		code.value = ''
+		uni.showToast({ title: '已放入红包卡券', icon: 'success' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.card { margin: 24rpx; padding: 32rpx 24rpx; border-radius: 20rpx; background-color: #ffffff; align-items: center; }
+	.ico { width: 96rpx; height: 96rpx; border-radius: 24rpx; }
+	.title { margin-top: 16rpx; font-size: 34rpx; color: #191919; font-weight: 700; }
+	.input { margin-top: 24rpx; width: 600rpx; height: 80rpx; padding: 0 20rpx; border-radius: 12rpx; background-color: #f5f6f8; font-size: 28rpx; color: #191919; }
+	.ph { color: #bbbbbb; font-size: 28rpx; }
+	.btn { margin-top: 24rpx; width: 600rpx; height: 80rpx; border-radius: 16rpx; background-color: #0097ff; align-items: center; justify-content: center; }
+	.btn-text { width: 600rpx; font-size: 30rpx; color: #ffffff; font-weight: 700; text-align: center; line-height: 80rpx; }
+	.tip { margin: 8rpx 40rpx; font-size: 24rpx; color: #8a93a0; }
+</style>

@@ -1,0 +1,46 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<textarea class="text" v-model="text" placeholder="订单、配送或页面问题，写在这里" placeholder-class="ph" />
+			<view class="btn" @click="send">
+				<text class="btn-text">提交反馈</text>
+			</view>
+		</view>
+		<text class="tip">反馈只保存在这台设备，不会发送到服务器。</text>
+		<view v-for="item in notes.list" :key="item.id" class="item">
+			<text class="body">{{ item.text }}</text>
+			<text class="time">{{ item.time }}</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { addFeedback, hydrate, notes } from '../../common/store'
+
+	const text = ref('')
+	hydrate()
+
+	function send(): void {
+		const value = text.value.trim()
+		if (value.length < 4) {
+			uni.showToast({ title: '至少写四个字', icon: 'none' })
+			return
+		}
+		addFeedback(value)
+		text.value = ''
+		uni.showToast({ title: '已记下', icon: 'success' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; padding-bottom: 24rpx; }
+	.card { margin: 24rpx; padding: 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.text { height: 200rpx; font-size: 28rpx; color: #191919; }
+	.ph { color: #bbbbbb; font-size: 28rpx; }
+	.btn { margin-top: 16rpx; width: 654rpx; height: 80rpx; border-radius: 16rpx; background-color: #0097ff; align-items: center; justify-content: center; }
+	.btn-text { width: 654rpx; font-size: 30rpx; color: #ffffff; font-weight: 700; text-align: center; line-height: 80rpx; }
+	.tip { margin: 0 32rpx; font-size: 22rpx; color: #8a93a0; }
+	.item { margin: 16rpx 24rpx 0 24rpx; padding: 20rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.body { font-size: 28rpx; color: #191919; }
+	.time { margin-top: 8rpx; font-size: 22rpx; color: #8a93a0; }
+</style>

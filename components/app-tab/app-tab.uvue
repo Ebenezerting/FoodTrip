@@ -1,0 +1,75 @@
+<template>
+	<view>
+		<view class="spacer"></view>
+		<view class="bar">
+			<view class="item" @click="go('/pages/index/index')">
+				<image class="ico" :src="on('home') ? '/static/tab/home-on.png' : '/static/tab/home.png'" mode="aspectFit"></image>
+				<text class="name" :class="on('home') ? 'name-on' : ''">首页</text>
+			</view>
+			<view class="item" @click="go('/pages/order/list')">
+				<image class="ico" :src="on('order') ? '/static/tab/order-on.png' : '/static/tab/order.png'" mode="aspectFit"></image>
+				<text class="name" :class="on('order') ? 'name-on' : ''">订单</text>
+			</view>
+			<view class="item" @click="go('/pages/mine/mine')">
+				<image class="ico" :src="on('mine') ? '/static/tab/mine-on.png' : '/static/tab/mine.png'" mode="aspectFit"></image>
+				<text class="name" :class="on('mine') ? 'name-on' : ''">我的</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { openMain } from '../../common/nav'
+
+	const props = defineProps<{ current: string }>()
+
+	function on(name: string): boolean {
+		return props.current === name
+	}
+
+	function go(url: string): void {
+		openMain(url)
+	}
+</script>
+
+<style>
+	.spacer {
+		height: 120rpx;
+	}
+
+	.bar {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 110rpx;
+		background-color: #ffffff;
+		flex-direction: row;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #eeeeee;
+		z-index: 100;
+	}
+
+	.item {
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.ico {
+		width: 48rpx;
+		height: 48rpx;
+	}
+
+	.name {
+		margin-top: 4rpx;
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.name-on {
+		color: #0097ff;
+		font-weight: 700;
+	}
+</style>

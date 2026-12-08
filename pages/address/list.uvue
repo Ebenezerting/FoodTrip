@@ -1,0 +1,443 @@
+<template>
+	<view class="page">
+		<view class="search-row">
+			<view class="city" @click="pickCity">
+				<text class="city-name">{{ region.name }}</text>
+				<text class="city-caret">▼</text>
+			</view>
+			<view class="search">
+				<view class="mag">
+					<view class="mag-ring"></view>
+					<view class="mag-bar"></view>
+				</view>
+				<input class="search-input" v-model="keyword" placeholder="请输入地址" placeholder-class="ph" />
+			</view>
+		</view>
+
+		<view class="locate">
+			<text class="locate-kicker">当前定位</text>
+			<text class="locate-text" lines="1">{{ locating ? '定位中' : locatedName }}</text>
+			<text class="relocate" @click="relocate">重新定位</text>
+		</view>
+
+		<view class="head">
+			<text class="head-title">收货地址</text>
+			<text class="head-manage" @click="toggleManage">{{ managing ? '完成' : '管理' }}</text>
+		</view>
+
+		<scroll-view class="scroller" scroll-y="true" :show-scrollbar="false">
+			<view v-if="shown.length === 0" class="empty">
+				<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+				<text class="empty-title">{{ book.list.length === 0 ? '还没有收货地址' : '没有匹配的地址' }}</text>
+			</view>
+			<view v-for="item in shown" :key="item.id" class="row" @click="choose(item.id)">
+				<view v-if="!picking" class="radio" :class="item.id === book.currentId ? 'radio-on' : ''">
+					<text v-if="item.id === book.currentId" class="radio-mark">✓</text>
+				</view>
+				<view class="main">
+					<text class="area" lines="2">{{ lineOf(item) }}</text>
+					<view class="meta">
+						<text v-if="item.isDefault" class="tag tag-default">默认</text>
+						<text v-if="item.label !== ''" class="tag">{{ item.label }}</text>
+						<text class="who">{{ item.contact }}  {{ maskPhone(item.phone) }}</text>
+					</view>
+				</view>
+				<view class="side" @click.stop="hold">
+					<text class="edit" @click.stop="edit(item.id)">编辑</text>
+					<text v-if="managing" class="del" @click.stop="remove(item.id)">删除</text>
+				</view>
+			</view>
+		</scroll-view>
+
+		<view class="dock">
+			<view class="add" @click="edit('new')">
+				<text class="add-text">新增收货地址</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { homePoint, workPoint } from '../../common/geo'
+	import { addressLine, book, hydrate, region, removeAddress, setCurrentAddress, stageAddressPick } from '../../common/store'
+	import type { Address } from '../../common/types'
+
+	const keyword = ref('')
+	const managing = ref(false)
+	const locating = ref(false)
+	const picking = ref(false)
+	const locatedName = ref('科技园创新大厦')
+	const shown = computed((): Address[] => {
+		const key = keyword.value.trim()
+		const list: Address[] = []
+		for (let i = 0; i < book.list.length; i++) {
+			const item = book.list[i]
+			if (key === '' || hit(item, key)) list.push(item)
+		}
+		return list
+	})
+
+	hydrate()
+	onLoad((query) => {
+		picking.value = query != null && String(query.pick) === '1'
+	})
+	onShow(() => {
+		hydrate()
+	})
+
+	function hit(item: Address, key: string): boolean {
+		if (item.area.indexOf(key) >= 0) return true
+		if (item.door.indexOf(key) >= 0) return true
+		if (item.contact.indexOf(key) >= 0) return true
+		if (item.label.indexOf(key) >= 0) return true
+		return item.phone.indexOf(key) >= 0
+	}
+
+	function lineOf(item: Address): string {
+		return addressLine(item)
+	}
+
+	function maskPhone(phone: string): string {
+		const text = phone.trim()
+		if (text.length < 7) return text
+		return text.slice(0, 3) + '****' + text.slice(text.length - 4)
+	}
+
+	function hold(): void {}
+
+	function pickCity(): void {
+		uni.navigateTo({ url: '/pages/address/city' })
+	}
+
+	function relocate(): void {
+		if (locating.value) return
+		locating.value = true
+		uni.getLocation({
+			type: 'wgs84',
+			success(res) {
+				locatedName.value = placeName(res.latitude, res.longitude)
+				locating.value = false
+			},
+			fail() {
+				locating.value = false
+				uni.showToast({ title: '定位失败，已保持科技园', icon: 'none' })
+			}
+		})
+	}
+
+	function placeName(lat: number, lng: number): string {
+		let best = '科技园创新大厦'
+		let bestD = distance(lat, lng, homePoint.latitude, homePoint.longitude)
+		const workD = distance(lat, lng, workPoint.latitude, workPoint.longitude)
+		if (workD < bestD) {
+			best = '软件园二期'
+			bestD = workD
+		}
+		for (let i = 0; i < book.list.length; i++) {
+			const item = book.list[i]
+			const d = distance(lat, lng, item.latitude, item.longitude)
+			if (d < bestD) {
+				best = shortPlace(item.area)
+				bestD = d
+			}
+		}
+		if (bestD > 0.05) return '科技园创新大厦'
+		return best
+	}
+
+	function shortPlace(area: string): string {
+		const text = area.trim()
+		const cut = text.indexOf(' ')
+		if (cut > 0) return text.slice(0, cut)
+		return text
+	}
+
+	function distance(lat: number, lng: number, lat2: number, lng2: number): number {
+		const dlat = lat - lat2
+		const dlng = lng - lng2
+		return Math.sqrt(dlat * dlat + dlng * dlng)
+	}
+
+	function toggleManage(): void {
+		managing.value = !managing.value
+	}
+
+	function choose(id: string): void {
+		if (managing.value) return
+		if (picking.value) {
+			for (let i = 0; i < book.list.length; i++) {
+				const item = book.list[i]
+				if (item.id !== id) continue
+				stageAddressPick(item.area, item.door, item.latitude, item.longitude)
+			}
+			uni.navigateBack()
+			return
+		}
+		setCurrentAddress(id)
+		uni.navigateBack()
+	}
+
+	function edit(id: string): void {
+		uni.navigateTo({ url: '/pages/address/address?id=' + id })
+	}
+
+	function remove(id: string): void {
+		uni.showModal({
+			title: '删除地址',
+			content: '删除后不能恢复。',
+			success(res) {
+				if (res.confirm) removeAddress(id)
+			}
+		})
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #ffffff;
+	}
+
+	.search-row {
+		flex-direction: row;
+		align-items: center;
+		margin: 16rpx 24rpx 0 24rpx;
+	}
+
+	.city {
+		flex-direction: row;
+		align-items: center;
+		margin-right: 16rpx;
+	}
+
+	.city-name {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.city-caret {
+		margin-left: 6rpx;
+		font-size: 16rpx;
+		color: #191919;
+	}
+
+	.search {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		height: 68rpx;
+		padding: 0 20rpx;
+		border-radius: 34rpx;
+		background-color: #f3f4f6;
+	}
+
+	.mag {
+		width: 28rpx;
+		height: 28rpx;
+		margin-right: 10rpx;
+		position: relative;
+	}
+
+	.mag-ring {
+		position: absolute;
+		left: 0;
+		top: 2rpx;
+		width: 16rpx;
+		height: 16rpx;
+		border-radius: 8rpx;
+		border-width: 2px;
+		border-style: solid;
+		border-color: #b0b6bf;
+	}
+
+	.mag-bar {
+		position: absolute;
+		left: 14rpx;
+		top: 16rpx;
+		width: 10rpx;
+		height: 2px;
+		background-color: #b0b6bf;
+		transform: rotate(45deg);
+	}
+
+	.search-input {
+		flex: 1;
+		height: 68rpx;
+		font-size: 28rpx;
+		color: #191919;
+		background-color: #f3f4f6;
+	}
+
+	.ph {
+		color: #b0b6bf;
+		font-size: 28rpx;
+	}
+
+	.locate {
+		flex-direction: row;
+		align-items: center;
+		margin: 20rpx 32rpx 0 32rpx;
+	}
+
+	.locate-kicker {
+		font-size: 24rpx;
+		color: #8a93a0;
+		margin-right: 12rpx;
+	}
+
+	.locate-text {
+		flex: 1;
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.relocate {
+		margin-left: 16rpx;
+		font-size: 26rpx;
+		color: #ff6a00;
+	}
+
+	.head {
+		flex-direction: row;
+		align-items: center;
+		margin: 28rpx 32rpx 8rpx 32rpx;
+	}
+
+	.head-title {
+		flex: 1;
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.head-manage {
+		font-size: 26rpx;
+		color: #0097ff;
+	}
+
+	.scroller {
+		flex: 1;
+	}
+
+	.empty {
+		padding: 80rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.empty-title {
+		font-size: 28rpx;
+		color: #8a93a0;
+	}
+
+	.row {
+		flex-direction: row;
+		align-items: center;
+		padding: 24rpx 32rpx;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f2f3f5;
+	}
+
+	.radio {
+		width: 36rpx;
+		height: 36rpx;
+		border-radius: 18rpx;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #d5dbe3;
+		align-items: center;
+		justify-content: center;
+		margin-right: 16rpx;
+	}
+
+	.radio-on {
+		background-color: #0097ff;
+		border-color: #0097ff;
+	}
+
+	.radio-mark {
+		font-size: 22rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.main {
+		flex: 1;
+		margin-right: 16rpx;
+	}
+
+	.area {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.meta {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-top: 8rpx;
+	}
+
+	.tag {
+		font-size: 20rpx;
+		color: #0097ff;
+		background-color: #e7f6ff;
+		border-radius: 6rpx;
+		padding: 2rpx 8rpx;
+		margin-right: 8rpx;
+	}
+
+	.tag-default {
+		color: #ff6a00;
+		background-color: #fff4e8;
+	}
+
+	.who {
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+
+	.side {
+		align-items: flex-end;
+	}
+
+	.edit {
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+
+	.del {
+		margin-top: 12rpx;
+		font-size: 24rpx;
+		color: #ff4b33;
+	}
+
+	.dock {
+		padding: 16rpx 32rpx 24rpx 32rpx;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #f2f3f5;
+		background-color: #ffffff;
+	}
+
+	.add {
+		height: 88rpx;
+		border-radius: 16rpx;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+		background-color: #ffffff;
+	}
+
+	.add-text {
+		font-size: 30rpx;
+		color: #0097ff;
+		font-weight: 700;
+	}
+</style>

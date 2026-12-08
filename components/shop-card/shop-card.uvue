@@ -1,0 +1,140 @@
+<template>
+	<view v-if="shop != null" class="card" @click="open">
+		<image class="cover" :src="shop.coverImage" mode="aspectFill"></image>
+		<view class="info">
+			<text class="name" lines="1">{{ shop.name }}</text>
+			<view class="row">
+				<text class="score">{{ shop.rating }}分</text>
+				<text class="meta">月售{{ shop.monthSales }}</text>
+				<text class="time">{{ shop.minutes }}分钟</text>
+				<text class="meta">{{ shop.distance }}</text>
+			</view>
+			<view class="row">
+				<text class="meta">起送¥{{ money(shop.minPrice) }}</text>
+				<text class="meta">配送¥{{ money(shop.deliveryFee) }}</text>
+				<text v-if="shop.freeDeliveryAt > 0" class="meta">满{{ shop.freeDeliveryAt }}免配送</text>
+			</view>
+			<view class="row">
+				<text v-if="shop.promo != null" class="promo">满{{ shop.promo.full }}减{{ shop.promo.cut }}</text>
+				<text v-for="tag in shop.tags" :key="tag" class="soft">{{ tag }}</text>
+			</view>
+			<view class="row">
+				<text v-for="dish in preview" :key="dish.id" class="dish">{{ dish.name }} ¥{{ money(dish.price) }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { money } from '../../common/format'
+	import type { Dish, Shop } from '../../common/types'
+
+	const props = defineProps<{ shopId: string }>()
+	const shop = computed((): Shop | null => findShop(props.shopId))
+	const preview = computed((): Dish[] => {
+		const current = shop.value
+		if (current == null) return []
+		return current.dishes.slice(0, 2)
+	})
+
+	function open(): void {
+		if (shop.value == null) return
+		uni.navigateTo({ url: '/pages/shop/shop?id=' + shop.value.id })
+	}
+</script>
+
+<style>
+	.card {
+		flex-direction: row;
+		margin: 0 24rpx 16rpx 24rpx;
+		padding: 20rpx;
+		border-radius: 16rpx;
+		background-color: #ffffff;
+	}
+
+	.cover {
+		width: 168rpx;
+		height: 168rpx;
+		border-radius: 12rpx;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.cover-text {
+		font-size: 34rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.cover-sub {
+		margin-top: 6rpx;
+		font-size: 20rpx;
+		color: #ffffff;
+	}
+
+	.info {
+		flex: 1;
+		margin-left: 16rpx;
+	}
+
+	.name {
+		font-size: 32rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.row {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-top: 8rpx;
+	}
+
+	.score {
+		font-size: 22rpx;
+		color: #ff6a00;
+		font-weight: 700;
+		margin-right: 10rpx;
+	}
+
+	.time {
+		font-size: 22rpx;
+		color: #191919;
+		font-weight: 700;
+		margin-right: 10rpx;
+	}
+
+	.meta {
+		font-size: 22rpx;
+		color: #999999;
+		margin-right: 10rpx;
+	}
+
+	.promo {
+		font-size: 20rpx;
+		color: #ff4b33;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #ffb3a8;
+		border-radius: 6rpx;
+		padding: 2rpx 8rpx;
+		margin-right: 8rpx;
+	}
+
+	.soft {
+		font-size: 20rpx;
+		color: #666666;
+		background-color: #f5f5f5;
+		border-radius: 6rpx;
+		padding: 2rpx 8rpx;
+		margin-right: 8rpx;
+	}
+
+	.dish {
+		font-size: 22rpx;
+		color: #666666;
+		margin-right: 16rpx;
+	}
+</style>

@@ -1,0 +1,204 @@
+<template>
+	<view class="page">
+		<view v-if="order == null" class="empty">
+			<text class="empty-title">找不到这张订单</text>
+		</view>
+		<view v-else-if="order.status === '待支付'">
+			<view class="amount-box">
+				<image class="pay-ico" src="/static/mine/pay.jpg" mode="aspectFill"></image>
+				<text class="amount-label">待支付</text>
+				<text class="amount">¥{{ money(order.total) }}</text>
+				<text class="shop">{{ order.shopName }}</text>
+			</view>
+			<view class="card">
+				<view class="row">
+					<text class="row-label">支付方式</text>
+					<text class="row-value">{{ order.payMethod }}</text>
+				</view>
+				<view class="row">
+					<text class="row-label">送达</text>
+					<text class="row-value">{{ order.deliverType }}</text>
+				</view>
+			</view>
+			<text class="hint">这是模拟支付，不会产生真实扣款。</text>
+			<view class="btn" @click="pay">
+				<text class="btn-text">确认支付</text>
+			</view>
+			<view class="btn btn-ghost" @click="later">
+				<text class="btn-ghost-text">稍后支付</text>
+			</view>
+		</view>
+		<view v-else-if="order.status === '已取消'" class="empty">
+			<text class="empty-title">订单已取消</text>
+			<view class="btn btn-wide" @click="home">
+				<text class="btn-text">回首页</text>
+			</view>
+		</view>
+		<view v-else class="empty">
+			<image class="pay-ico" src="/static/mine/ok.jpg" mode="aspectFill"></image>
+			<text class="ok">支付成功</text>
+			<text class="empty-sub">商家已接单，可以在订单里看配送进度。</text>
+			<view class="btn btn-wide" @click="detail">
+				<text class="btn-text">查看订单</text>
+			</view>
+			<view class="btn btn-wide btn-ghost" @click="home">
+				<text class="btn-ghost-text">回首页</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { money } from '../../common/format'
+	import { openMain } from '../../common/nav'
+	import { findOrder, hydrate, payOrder } from '../../common/store'
+	import type { Order } from '../../common/types'
+
+	const orderId = ref('')
+	const order = computed((): Order | null => findOrder(orderId.value))
+
+	onLoad((query) => {
+		hydrate()
+		orderId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+
+	function pay(): void {
+		const ok = payOrder(orderId.value)
+		if (!ok) {
+			uni.showToast({ title: '这笔订单不用再付', icon: 'none' })
+		}
+	}
+
+	function later(): void {
+		uni.redirectTo({ url: '/pages/order/detail?id=' + orderId.value })
+	}
+
+	function detail(): void {
+		uni.redirectTo({ url: '/pages/order/detail?id=' + orderId.value })
+	}
+
+	function home(): void {
+		openMain('/pages/index/index')
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+		padding-bottom: 40rpx;
+	}
+
+	.amount-box {
+		align-items: center;
+		padding: 64rpx 32rpx 24rpx 32rpx;
+	}
+
+	.pay-ico { width: 96rpx; height: 96rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.amount-label {
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.amount {
+		margin-top: 12rpx;
+		font-size: 72rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.shop {
+		margin-top: 8rpx;
+		font-size: 28rpx;
+		color: #5c6773;
+	}
+
+	.card {
+		margin: 12rpx 32rpx 0 32rpx;
+		padding: 8rpx 24rpx;
+		border-radius: 20rpx;
+		background-color: #ffffff;
+	}
+
+	.row {
+		flex-direction: row;
+		justify-content: space-between;
+		padding: 20rpx 0;
+	}
+
+	.row-label {
+		font-size: 28rpx;
+		color: #1c2430;
+	}
+
+	.row-value {
+		font-size: 28rpx;
+		color: #5c6773;
+	}
+
+	.hint {
+		margin: 24rpx 40rpx 0 40rpx;
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.empty {
+		padding: 120rpx 64rpx 0 64rpx;
+		align-items: center;
+	}
+
+	.empty-title {
+		font-size: 34rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.ok {
+		font-size: 48rpx;
+		color: #0097ff;
+		font-weight: 700;
+	}
+
+	.empty-sub {
+		margin-top: 12rpx;
+		font-size: 26rpx;
+		color: #8a93a0;
+		text-align: center;
+	}
+
+	.btn {
+		margin: 28rpx 32rpx 0 32rpx;
+		height: 88rpx;
+		border-radius: 44rpx;
+		background-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.btn-wide {
+		width: 622rpx;
+		margin-top: 36rpx;
+		margin-left: 0;
+		margin-right: 0;
+	}
+
+	.btn-ghost {
+		margin-top: 20rpx;
+		background-color: #ffffff;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #d5dbe3;
+	}
+
+	.btn-text {
+		font-size: 30rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.btn-ghost-text {
+		font-size: 30rpx;
+		color: #1c2430;
+	}
+</style>

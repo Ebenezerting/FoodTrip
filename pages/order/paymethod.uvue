@@ -1,0 +1,40 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<view v-for="item in options" :key="item.name" class="row" @click="pick(item.name)">
+				<image class="ico" :src="item.image" mode="aspectFill"></image>
+				<text class="name">{{ item.name }}</text>
+				<text class="mark">{{ checkout.payMethod === item.name ? '✓' : '' }}</text>
+			</view>
+		</view>
+		<text class="hint">支付是模拟的，确认支付后不会真实扣款。</text>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { checkout, hydrate } from '../../common/store'
+
+	const options = [
+		{ name: '微信支付', image: '/static/mine/pay.jpg' },
+		{ name: '支付宝', image: '/static/mine/cash.jpg' }
+	]
+
+	onLoad(() => {
+		hydrate()
+	})
+
+	function pick(name: string): void {
+		checkout.payMethod = name
+		uni.navigateBack()
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f5f5; }
+	.card { margin: 24rpx; border-radius: 16rpx; background-color: #ffffff; padding: 8rpx 24rpx; }
+	.row { flex-direction: row; align-items: center; height: 108rpx; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f5f5f5; }
+	.ico { width: 64rpx; height: 64rpx; border-radius: 16rpx; }
+	.name { flex: 1; margin-left: 16rpx; font-size: 30rpx; color: #191919; }
+	.mark { font-size: 32rpx; color: #00a6ff; font-weight: 700; }
+	.hint { margin: 8rpx 40rpx; font-size: 22rpx; color: #999999; }
+</style>

@@ -1,0 +1,35 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<view v-for="item in options" :key="item" class="row" @click="pick(item)">
+				<text class="name">{{ item }}</text>
+				<text class="mark">{{ checkout.tableware === item ? '✓' : '' }}</text>
+			</view>
+		</view>
+		<text class="hint">为了环保，默认无需餐具。需要时再选份数。</text>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { checkout, hydrate } from '../../common/store'
+
+	const options = ['无需餐具', '1 份', '2 份', '3 份', '按餐量提供']
+
+	onLoad(() => {
+		hydrate()
+	})
+
+	function pick(item: string): void {
+		checkout.tableware = item
+		uni.navigateBack()
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f5f5; }
+	.card { margin: 24rpx; border-radius: 16rpx; background-color: #ffffff; padding: 0 24rpx; }
+	.row { flex-direction: row; align-items: center; height: 96rpx; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f5f5f5; }
+	.name { flex: 1; font-size: 30rpx; color: #191919; }
+	.mark { font-size: 32rpx; color: #00a6ff; font-weight: 700; }
+	.hint { margin: 8rpx 40rpx; font-size: 22rpx; color: #999999; }
+</style>

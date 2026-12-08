@@ -1,0 +1,109 @@
+<template>
+	<scroll-view class="page" scroll-y="true" :show-scrollbar="false">
+		<view class="hero">
+			<image class="hero-img" src="/static/mine/invoice.jpg" mode="aspectFill"></image>
+			<text class="hero-text">电子发票只记在本机订单上</text>
+		</view>
+		<view class="card">
+			<view class="row" @click="setNeed(false)">
+				<text class="name">不需要发票</text>
+				<text class="mark">{{ checkout.needInvoice ? '' : '✓' }}</text>
+			</view>
+			<view class="row" @click="setNeed(true)">
+				<text class="name">需要电子发票</text>
+				<text class="mark">{{ checkout.needInvoice ? '✓' : '' }}</text>
+			</view>
+		</view>
+		<view v-if="checkout.needInvoice" class="card form">
+			<text class="label">发票抬头</text>
+			<input class="input" v-model="title" placeholder="个人或公司名称" placeholder-class="ph" />
+			<text class="label">税号</text>
+			<input class="input" v-model="taxNo" placeholder="公司抬头请填写" placeholder-class="ph" />
+			<text class="label">接收邮箱</text>
+			<input class="input" v-model="email" placeholder="用于接收电子发票" placeholder-class="ph" />
+		</view>
+		<view class="btn" @click="save">
+			<text class="btn-text">保存</text>
+		</view>
+		<text class="hint">发票只记录在这张演示订单上，不会真的开具。</text>
+		<view class="card history">
+			<text class="title">开票记录</text>
+			<view v-if="billed.length === 0" class="none">
+				<text class="none-text">还没有要过发票的订单</text>
+			</view>
+			<view v-for="order in billed" :key="order.id" class="bill" @click="openOrder(order.id)">
+				<text class="bill-name">{{ order.shopName }}</text>
+				<text class="bill-title">{{ order.invoice }}</text>
+				<text class="bill-amt">¥{{ money(order.total) }}</text>
+			</view>
+		</view>
+	</scroll-view>
+</template>
+
+<script setup lang="ts">
+	import { money } from '../../common/format'
+	import { checkout, hydrate, invoice, orders, saveInvoice } from '../../common/store'
+	import type { Order } from '../../common/types'
+
+	const title = ref('')
+	const taxNo = ref('')
+	const email = ref('')
+
+	onLoad(() => {
+		hydrate()
+		title.value = invoice.title
+		taxNo.value = invoice.taxNo
+		email.value = invoice.email
+	})
+
+	const billed = computed((): Order[] => {
+		const list: Order[] = []
+		for (let i = 0; i < orders.list.length; i++) {
+			if (orders.list[i].invoice !== '') list.push(orders.list[i])
+		}
+		return list
+	})
+
+	function openOrder(id: string): void {
+		uni.navigateTo({ url: '/pages/order/detail?id=' + id })
+	}
+
+	function setNeed(value: boolean): void {
+		checkout.needInvoice = value
+	}
+
+	function save(): void {
+		if (checkout.needInvoice && title.value.trim() === '') {
+			uni.showToast({ title: '请填写发票抬头', icon: 'none' })
+			return
+		}
+		saveInvoice(title.value, taxNo.value, email.value)
+		uni.navigateBack()
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f5f5; }
+	.hero { margin: 24rpx 24rpx 0 24rpx; padding: 20rpx; border-radius: 16rpx; background-color: #ffffff; flex-direction: row; align-items: center; }
+	.hero-img { width: 72rpx; height: 72rpx; border-radius: 18rpx; }
+	.hero-text { flex: 1; margin-left: 16rpx; font-size: 26rpx; color: #5c6773; }
+	.card { margin: 24rpx 24rpx 0 24rpx; border-radius: 16rpx; background-color: #ffffff; padding: 0 24rpx; }
+	.form { padding-bottom: 16rpx; }
+	.row { flex-direction: row; align-items: center; height: 96rpx; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f5f5f5; }
+	.name { flex: 1; font-size: 30rpx; color: #191919; }
+	.mark { font-size: 32rpx; color: #00a6ff; font-weight: 700; }
+	.label { margin-top: 16rpx; font-size: 24rpx; color: #999999; }
+	.input { height: 76rpx; font-size: 30rpx; color: #191919; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f5f5f5; }
+	.ph { color: #bbbbbb; font-size: 28rpx; }
+	.btn { margin: 32rpx 24rpx 0 24rpx; height: 88rpx; border-radius: 44rpx; background-color: #00a6ff; align-items: center; justify-content: center; }
+	.btn-text { font-size: 30rpx; color: #ffffff; font-weight: 700; }
+	.hint { margin: 16rpx 40rpx; font-size: 22rpx; color: #999999; }
+	.history { padding-top: 20rpx; padding-bottom: 12rpx; }
+	.title { font-size: 30rpx; color: #191919; font-weight: 700; }
+	.none { margin-top: 12rpx; }
+	.none-text { font-size: 24rpx; color: #8a93a0; }
+	.bill { margin-top: 16rpx; padding-top: 12rpx; border-top-width: 1px; border-top-style: solid; border-top-color: #f5f5f5; }
+	.bill-name { font-size: 28rpx; color: #191919; }
+	.bill-title { margin-top: 4rpx; font-size: 24rpx; color: #5c6773; }
+	.bill-amt { margin-top: 4rpx; font-size: 26rpx; color: #ff4b33; font-weight: 700; }
+</style>

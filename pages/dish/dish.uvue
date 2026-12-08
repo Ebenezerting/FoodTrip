@@ -1,0 +1,226 @@
+<template>
+	<view class="page">
+		<view v-if="shop == null || dish == null" class="empty">
+			<text class="empty-text">没有这道菜</text>
+		</view>
+		<view v-else>
+			<image class="cover" :src="dish.image" mode="aspectFill"></image>
+			<view class="card">
+				<text class="name">{{ dish.name }}</text>
+				<text class="desc">{{ dish.desc }}</text>
+				<text class="sales">月售{{ dish.monthSales }} · {{ shop.name }}</text>
+				<text class="price">¥{{ money(currentPrice) }}</text>
+				<text v-if="showMember" class="vip-price">会员价 ¥{{ money(currentPrice - 1) }}</text>
+			</view>
+			<view v-if="dish.specs != null && dish.specs.length > 0" class="card">
+				<text class="label">规格</text>
+				<view class="specs">
+					<view v-for="item in dish.specs" :key="item.name" class="spec" :class="spec === item.name ? 'spec-on' : ''" @click="pick(item.name)">
+						<text class="spec-text" :class="spec === item.name ? 'spec-text-on' : ''">{{ item.name }} ¥{{ money(item.price) }}</text>
+					</view>
+				</view>
+			</view>
+			<view class="bar">
+				<text class="bar-price">¥{{ money(currentPrice) }}</text>
+				<view class="bar-go" @click="add">
+					<text class="bar-go-text">加入购物车</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { money } from '../../common/format'
+	import { addDish, clearCart, hydrate, isVip } from '../../common/store'
+	import type { Dish, Shop } from '../../common/types'
+
+	const shopId = ref('')
+	const dishId = ref('')
+	const spec = ref('')
+	const shop = computed((): Shop | null => findShop(shopId.value))
+	const dish = computed((): Dish | null => {
+		const current = shop.value
+		if (current == null) return null
+		for (let i = 0; i < current.dishes.length; i++) {
+			if (current.dishes[i].id === dishId.value) return current.dishes[i]
+		}
+		return null
+	})
+	const currentPrice = computed((): number => {
+		const current = dish.value
+		if (current == null) return 0
+		if (current.specs == null) return current.price
+		for (let i = 0; i < current.specs.length; i++) {
+			if (current.specs[i].name === spec.value) return current.specs[i].price
+		}
+		return current.price
+	})
+	const showMember = computed((): boolean => isVip() && currentPrice.value > 1)
+
+	onLoad((query) => {
+		hydrate()
+		shopId.value = query != null && query.shopId != null ? String(query.shopId) : ''
+		dishId.value = query != null && query.dishId != null ? String(query.dishId) : ''
+		const current = dish.value
+		if (current != null && current.specs != null && current.specs.length > 0) spec.value = current.specs[0].name
+	})
+
+	function pick(name: string): void {
+		spec.value = name
+	}
+
+	function add(): void {
+		const currentShop = shop.value
+		const currentDish = dish.value
+		if (currentShop == null || currentDish == null) return
+		const result = addDish(currentShop, currentDish, spec.value)
+		if (result === 'other-shop') {
+			uni.showModal({
+				title: '换一家店？',
+				content: '购物车里还有其他商家的菜，继续加购会先清空。',
+				confirmText: '清空并添加',
+				success(res) {
+					if (res.confirm) {
+						clearCart()
+						addDish(currentShop, currentDish, spec.value)
+						uni.showToast({ title: '已加入购物车', icon: 'none' })
+					}
+				}
+			})
+			return
+		}
+		uni.showToast({ title: '已加入购物车', icon: 'none' })
+		setTimeout(() => {
+			uni.navigateBack()
+		}, 300)
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f5f5;
+		padding-bottom: 140rpx;
+	}
+
+	.empty {
+		padding: 120rpx;
+		align-items: center;
+	}
+
+	.empty-text {
+		font-size: 30rpx;
+		color: #191919;
+	}
+
+	.cover {
+		width: 750rpx;
+		height: 420rpx;
+	}
+
+	.card {
+		margin: 20rpx 24rpx 0 24rpx;
+		padding: 24rpx;
+		border-radius: 16rpx;
+		background-color: #ffffff;
+	}
+
+	.name {
+		font-size: 36rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.desc {
+		margin-top: 8rpx;
+		font-size: 26rpx;
+		color: #666666;
+	}
+
+	.sales {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #999999;
+	}
+
+	.price {
+		margin-top: 12rpx;
+		font-size: 40rpx;
+		color: #ff4b33;
+		font-weight: 700;
+	}
+	.vip-price { margin-top: 6rpx; font-size: 24rpx; color: #0097ff; }
+
+	.label {
+		font-size: 28rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.specs {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-top: 16rpx;
+	}
+
+	.spec {
+		margin: 0 12rpx 12rpx 0;
+		padding: 12rpx 18rpx;
+		border-radius: 8rpx;
+		background-color: #f5f5f5;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #f5f5f5;
+	}
+
+	.spec-on {
+		background-color: #e8f6ff;
+		border-color: #00a6ff;
+	}
+
+	.spec-text {
+		font-size: 24rpx;
+		color: #333333;
+	}
+
+	.spec-text-on {
+		color: #00a6ff;
+		font-weight: 700;
+	}
+
+	.bar {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 110rpx;
+		background-color: #ffffff;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 24rpx;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #f0f0f0;
+	}
+
+	.bar-price {
+		flex: 1;
+		font-size: 40rpx;
+		color: #ff4b33;
+		font-weight: 700;
+	}
+
+	.bar-go {
+		background-color: #00a6ff;
+		border-radius: 40rpx;
+		padding: 18rpx 36rpx;
+	}
+
+	.bar-go-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+</style>

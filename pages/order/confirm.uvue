@@ -1,0 +1,551 @@
+<template>
+	<view class="page">
+		<view v-if="bill.shop == null || cart.lines.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+			<text class="empty-title">没有可结算的商品</text>
+		</view>
+		<view v-else>
+			<view class="card addr" @click="openAddress">
+				<view class="addr-main">
+					<text class="addr-label">{{ addrLabel }}</text>
+					<text class="addr-text">{{ addrText }}</text>
+					<text class="contact">{{ addrContact }}</text>
+				</view>
+				<text class="addr-edit">更换</text>
+			</view>
+
+			<view class="card">
+				<text class="shop-name">{{ bill.shop.name }}</text>
+				<view v-for="line in cart.lines" :key="line.dishId + line.spec" class="line">
+					<image class="thumb" :src="dishImage(line.dishId)" mode="aspectFill"></image>
+					<text class="line-name">{{ line.name }}</text>
+					<text class="line-count">x{{ line.count }}</text>
+					<text class="line-price">¥{{ money(line.price * line.count) }}</text>
+				</view>
+			</view>
+
+			<view class="card">
+				<view class="row" @click="pickMode">
+					<text class="row-label">取餐方式</text>
+					<text class="row-value">{{ modeLabel }} ></text>
+				</view>
+				<view class="row" @click="pickDeliver">
+					<text class="row-label">{{ checkout.deliverType === '到店自取' ? '取餐' : '送达时间' }}</text>
+					<text class="row-value">{{ checkout.deliverType }} ></text>
+				</view>
+				<view class="row" @click="openTable">
+					<text class="row-label">餐具</text>
+					<text class="row-value">{{ checkout.tableware }} ></text>
+				</view>
+				<view class="row" @click="openRemark">
+					<text class="row-label">备注</text>
+					<text class="row-value">{{ remarkText }} ></text>
+				</view>
+				<view class="row" @click="openInvoice">
+					<text class="row-label">发票</text>
+					<text class="row-value">{{ invoiceText }} ></text>
+				</view>
+				<view class="row" @click="openCoupon">
+					<text class="row-label">红包</text>
+					<text class="row-value row-cut">{{ couponText }} ></text>
+				</view>
+				<view class="row" @click="tipMember">
+					<text class="row-label">会员优惠</text>
+					<text class="row-value row-cut">{{ memberText }}</text>
+				</view>
+				<view class="row" @click="toggleCard">
+					<text class="row-label">吃货卡</text>
+					<text class="row-value row-cut">{{ cardText }}</text>
+				</view>
+				<view class="row" @click="toggleBeans">
+					<text class="row-label">吃货豆</text>
+					<text class="row-value row-cut">{{ beanText }}</text>
+				</view>
+				<view class="row" @click="openGift">
+					<text class="row-label">礼品卡</text>
+					<text class="row-value row-cut">{{ giftText }} ></text>
+				</view>
+				<view class="row" @click="toggleBalance">
+					<text class="row-label">零钱</text>
+					<text class="row-value row-cut">{{ balanceText }}</text>
+				</view>
+				<view class="row" @click="openPay">
+					<text class="row-label">支付方式</text>
+					<text class="row-value">{{ checkout.payMethod }} ></text>
+				</view>
+			</view>
+
+			<view class="card">
+				<view class="fee">
+					<text class="fee-label">商品金额</text>
+					<text class="fee-value">¥{{ money(bill.goodsAmount) }}</text>
+				</view>
+				<view v-if="bill.discount > 0" class="fee">
+					<text class="fee-label">店铺满减</text>
+					<text class="fee-cut">-¥{{ money(bill.discount) }}</text>
+				</view>
+				<view v-if="bill.couponCut > 0" class="fee">
+					<text class="fee-label">红包</text>
+					<text class="fee-cut">-¥{{ money(bill.couponCut) }}</text>
+				</view>
+				<view class="fee">
+					<text class="fee-label">配送费</text>
+					<text class="fee-value">¥{{ money(bill.deliveryFee) }}</text>
+				</view>
+				<view v-if="bill.memberCut > 0" class="fee">
+					<text class="fee-label">会员优惠</text>
+					<text class="fee-cut">-¥{{ money(bill.memberCut) }}</text>
+				</view>
+				<view v-if="bill.cardCut > 0" class="fee">
+					<text class="fee-label">吃货卡</text>
+					<text class="fee-cut">-¥{{ money(bill.cardCut) }}</text>
+				</view>
+				<view v-if="bill.beanCut > 0" class="fee">
+					<text class="fee-label">吃货豆</text>
+					<text class="fee-cut">-¥{{ money(bill.beanCut) }}</text>
+				</view>
+				<view v-if="bill.giftCut > 0" class="fee">
+					<text class="fee-label">礼品卡</text>
+					<text class="fee-cut">-¥{{ money(bill.giftCut) }}</text>
+				</view>
+				<view v-if="bill.balanceCut > 0" class="fee">
+					<text class="fee-label">零钱</text>
+					<text class="fee-cut">-¥{{ money(bill.balanceCut) }}</text>
+				</view>
+				<view class="total-row">
+					<text class="total-label">实付</text>
+					<text class="total">¥{{ money(bill.total) }}</text>
+				</view>
+			</view>
+			<text class="hint">提交后进入模拟支付。支付成功才会占用红包、吃货豆、礼品卡、零钱和吃货卡。</text>
+			<view class="dock-space"></view>
+		</view>
+
+		<view v-if="bill.shop != null && cart.lines.length > 0" class="dock">
+			<text class="dock-price">¥{{ money(bill.total) }}</text>
+			<view class="dock-go" @click="submit">
+				<text class="dock-go-text">提交订单</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { dishImage } from '../../common/data'
+	import { money } from '../../common/format'
+	import { addressLine, cart, checkout, currentAddress, findCoupon, hydrate, invoice, isVip, placeOrder, profile, quote, wallet } from '../../common/store'
+
+	const deliverOptions = ['尽快送达', '12:00-12:30', '18:00-18:30', '19:30 左右']
+	const modeLabel = computed((): string => (checkout.deliverType === '到店自取' ? '到店自取 · 免配送费' : '外卖配送'))
+	const bill = computed(() => quote(checkout.couponId))
+	const addr = computed(() => currentAddress())
+	const addrText = computed(() => addressLine(addr.value))
+	const addrLabel = computed(() => (addr.value != null && addr.value.label !== '' ? addr.value.label : '送到'))
+	const addrContact = computed(() => (addr.value == null ? '请先添加联系人' : addr.value.contact + '  ' + addr.value.phone))
+	const remarkText = computed(() => (checkout.remark === '' ? '口味、送达位置' : checkout.remark))
+	const invoiceText = computed(() => (checkout.needInvoice ? (invoice.title === '' ? '需要发票' : invoice.title) : '不需要'))
+	const couponText = computed(() => {
+		if (bill.value.couponCut > 0) return '-¥' + money(bill.value.couponCut)
+		const chosen = findCoupon(checkout.couponId)
+		if (chosen == null) return '未选红包'
+		return '未达到使用条件'
+	})
+	const memberText = computed((): string => {
+		if (!isVip()) return '未开通'
+		if (bill.value.memberCut > 0) return '-¥' + money(bill.value.memberCut)
+		return '本单暂无'
+	})
+	const cardSheets = computed((): number => {
+		let left = 0
+		for (let i = 0; i < wallet.cards.length; i++) left += wallet.cards[i].left
+		return left
+	})
+	const cardText = computed((): string => {
+		if (cardSheets.value <= 0) return '暂无'
+		if (checkout.useCard && bill.value.cardCut > 0) return '-¥' + money(bill.value.cardCut)
+		return '剩余' + cardSheets.value + '张'
+	})
+	const beanText = computed((): string => {
+		const yuan = Math.floor(wallet.beans / 100)
+		if (yuan <= 0) return wallet.beans + '豆，满100抵1元'
+		if (checkout.useBeans && bill.value.beanCut > 0) return '-¥' + money(bill.value.beanCut)
+		return '可抵¥' + String(yuan)
+	})
+	const giftText = computed((): string => {
+		if (checkout.giftId === '') return '未使用'
+		if (bill.value.giftCut > 0) return '-¥' + money(bill.value.giftCut)
+		return '这张卡已用完'
+	})
+	const balanceText = computed((): string => {
+		if (wallet.balance <= 0) return '暂无'
+		if (checkout.useBalance && bill.value.balanceCut > 0) return '-¥' + money(bill.value.balanceCut)
+		return '可用¥' + money(wallet.balance)
+	})
+
+	onShow(() => {
+		hydrate()
+	})
+
+	function openAddress(): void {
+		uni.navigateTo({ url: '/pages/address/list' })
+	}
+
+	function openCoupon(): void {
+		uni.navigateTo({ url: '/pages/coupon/coupon?select=1' })
+	}
+
+	function pickMode(): void {
+		uni.showActionSheet({
+			itemList: ['外卖配送', '到店自取'],
+			success(res) {
+				if (res.tapIndex === 1) checkout.deliverType = '到店自取'
+				else if (checkout.deliverType === '到店自取') checkout.deliverType = '尽快送达'
+			}
+		})
+	}
+
+	function pickDeliver(): void {
+		if (checkout.deliverType === '到店自取') {
+			uni.showToast({ title: '到店自取免配送费', icon: 'none' })
+			return
+		}
+		uni.showActionSheet({
+			itemList: deliverOptions,
+			success(res) {
+				checkout.deliverType = deliverOptions[res.tapIndex]
+			}
+		})
+	}
+
+	function openTable(): void {
+		uni.navigateTo({ url: '/pages/order/tableware' })
+	}
+
+	function openRemark(): void {
+		uni.navigateTo({ url: '/pages/order/remark' })
+	}
+
+	function openInvoice(): void {
+		uni.navigateTo({ url: '/pages/invoice/invoice' })
+	}
+
+	function tipMember(): void {
+		uni.showToast({ title: isVip() ? '会员每件菜减 1 元' : '开通会员后每件减 1 元', icon: 'none' })
+	}
+
+	function toggleCard(): void {
+		if (cardSheets.value <= 0) {
+			uni.showToast({ title: '先去领取超级吃货卡', icon: 'none' })
+			return
+		}
+		checkout.useCard = !checkout.useCard
+	}
+
+	function toggleBeans(): void {
+		if (Math.floor(wallet.beans / 100) <= 0) {
+			uni.showToast({ title: '满 100 豆才能抵 1 元', icon: 'none' })
+			return
+		}
+		checkout.useBeans = !checkout.useBeans
+	}
+
+	function toggleBalance(): void {
+		if (wallet.balance <= 0) {
+			uni.showToast({ title: '零钱余额是 0', icon: 'none' })
+			return
+		}
+		checkout.useBalance = !checkout.useBalance
+	}
+
+	function openGift(): void {
+		const names: string[] = ['不使用']
+		const ids: string[] = ['']
+		for (let i = 0; i < wallet.gifts.length; i++) {
+			const gift = wallet.gifts[i]
+			if (gift.used) continue
+			names.push(gift.title + ' ¥' + String(gift.amount))
+			ids.push(gift.id)
+		}
+		if (names.length === 1) {
+			uni.showToast({ title: '没有可用礼品卡', icon: 'none' })
+			return
+		}
+		uni.showActionSheet({
+			itemList: names,
+			success(res) {
+				checkout.giftId = ids[res.tapIndex]
+			}
+		})
+	}
+
+	function openPay(): void {
+		uni.navigateTo({ url: '/pages/order/paymethod' })
+	}
+
+	function submit(): void {
+		const current = bill.value
+		if (current.shop == null || cart.lines.length === 0) {
+			uni.showToast({ title: '购物车是空的', icon: 'none' })
+			return
+		}
+		if (addr.value == null) {
+			uni.showToast({ title: '请先添加收货地址', icon: 'none' })
+			return
+		}
+		if (!profile.loggedIn) {
+			uni.navigateTo({ url: '/pages/login/login' })
+			return
+		}
+		if (current.lack > 0) {
+			uni.showToast({ title: '还没到起送价', icon: 'none' })
+			return
+		}
+		const order = placeOrder(checkout.remark)
+		uni.redirectTo({ url: '/pages/order/pay?id=' + order.id })
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+	}
+
+	.empty {
+		padding: 120rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.empty-title {
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.card {
+		margin: 20rpx 32rpx 0 32rpx;
+		padding: 24rpx;
+		border-radius: 24rpx;
+		background-color: #ffffff;
+	}
+
+	.addr {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.addr-main {
+		flex: 1;
+		margin-right: 16rpx;
+	}
+
+	.addr-label {
+		font-size: 22rpx;
+		color: #0097ff;
+	}
+
+	.addr-text {
+		margin-top: 6rpx;
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.contact {
+		margin-top: 6rpx;
+		font-size: 24rpx;
+		color: #5c6773;
+	}
+
+	.addr-edit {
+		font-size: 26rpx;
+		color: #0097ff;
+	}
+
+	.shop-name {
+		font-size: 30rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+		padding-top: 16rpx;
+	}
+
+	.thumb {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 12rpx;
+		margin-right: 16rpx;
+	}
+
+	.line-name {
+		flex: 1;
+		font-size: 28rpx;
+		color: #1c2430;
+	}
+
+	.line-count {
+		width: 72rpx;
+		text-align: right;
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.line-price {
+		width: 140rpx;
+		text-align: right;
+		font-size: 26rpx;
+		color: #1c2430;
+	}
+
+	.row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 16rpx 0;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #eef1f4;
+	}
+
+	.row-label {
+		font-size: 28rpx;
+		color: #1c2430;
+	}
+
+	.row-value {
+		font-size: 28rpx;
+		color: #5c6773;
+	}
+
+	.row-cut {
+		color: #e23d2b;
+	}
+
+	.remark-label {
+		font-size: 26rpx;
+		color: #5c6773;
+	}
+
+	.tags {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-top: 12rpx;
+	}
+
+	.tag {
+		margin: 0 12rpx 12rpx 0;
+		padding: 8rpx 16rpx;
+		border-radius: 999rpx;
+		background-color: #f5f6f8;
+	}
+
+	.tag-text {
+		font-size: 22rpx;
+		color: #5c6773;
+	}
+
+	.remark {
+		margin-top: 4rpx;
+		font-size: 28rpx;
+		color: #1c2430;
+		height: 72rpx;
+	}
+
+	.remark-ph {
+		color: #a8b0ba;
+		font-size: 28rpx;
+	}
+
+	.fee {
+		flex-direction: row;
+		justify-content: space-between;
+		padding-top: 12rpx;
+	}
+
+	.fee-label {
+		font-size: 26rpx;
+		color: #5c6773;
+	}
+
+	.fee-value {
+		font-size: 26rpx;
+		color: #1c2430;
+	}
+
+	.fee-cut {
+		font-size: 26rpx;
+		color: #e23d2b;
+	}
+
+	.total-row {
+		flex-direction: row;
+		justify-content: flex-end;
+		align-items: center;
+		margin-top: 18rpx;
+		padding-top: 16rpx;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #eef1f4;
+	}
+
+	.total-label {
+		font-size: 26rpx;
+		color: #5c6773;
+		margin-right: 12rpx;
+	}
+
+	.total {
+		font-size: 36rpx;
+		color: #e23d2b;
+		font-weight: 700;
+	}
+
+	.hint {
+		margin: 20rpx 40rpx 0 40rpx;
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.dock-space {
+		height: 160rpx;
+	}
+
+	.dock {
+		position: fixed;
+		z-index: 20;
+		left: 32rpx;
+		right: 32rpx;
+		bottom: 24rpx;
+		height: 104rpx;
+		padding: 0 12rpx 0 32rpx;
+		border-radius: 52rpx;
+		background-color: #1c2430;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.dock-price {
+		flex: 1;
+		font-size: 36rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.dock-go {
+		padding: 16rpx 32rpx;
+		border-radius: 999rpx;
+		background-color: #0097ff;
+	}
+
+	.dock-go-text {
+		font-size: 26rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+</style>

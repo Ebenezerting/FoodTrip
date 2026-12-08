@@ -1,0 +1,301 @@
+<template>
+	<view class="page">
+		<view v-if="bill.shop == null || cart.lines.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+			<text class="empty-title">购物车是空的</text>
+			<text class="empty-sub">去首页挑一家店</text>
+			<view class="empty-btn" @click="goHome">
+				<text class="empty-btn-text">去逛逛</text>
+			</view>
+		</view>
+		<view v-else>
+			<view class="card">
+				<view class="shop-row">
+					<text class="shop-name">{{ bill.shop.name }}</text>
+					<text class="clear" @click="onClear">清空</text>
+				</view>
+				<view v-for="line in cart.lines" :key="line.dishId + line.spec" class="line">
+					<image class="thumb" :src="dishImage(line.dishId)" mode="aspectFill"></image>
+					<view class="line-main">
+						<text class="line-name">{{ line.name }}</text>
+						<text class="line-price">¥{{ money(line.price) }}</text>
+					</view>
+					<view class="stepper">
+						<view class="step" @click="setCount(lineKey(line.dishId, line.spec), line.count - 1)">
+							<text class="step-minus">－</text>
+						</view>
+						<text class="step-num">{{ line.count }}</text>
+						<view class="step step-add" @click="setCount(lineKey(line.dishId, line.spec), line.count + 1)">
+							<text class="step-plus">＋</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<view class="card">
+				<view class="fee">
+					<text class="fee-label">商品金额</text>
+					<text class="fee-value">¥{{ money(bill.goodsAmount) }}</text>
+				</view>
+				<view v-if="bill.discount > 0" class="fee">
+					<text class="fee-label">满减</text>
+					<text class="fee-cut">-¥{{ money(bill.discount) }}</text>
+				</view>
+				<view class="fee">
+					<text class="fee-label">配送费</text>
+					<text class="fee-value">¥{{ money(bill.deliveryFee) }}</text>
+				</view>
+				<view v-if="bill.memberCut > 0" class="fee">
+					<text class="fee-label">会员优惠</text>
+					<text class="fee-cut">-¥{{ money(bill.memberCut) }}</text>
+				</view>
+				<view class="fee">
+					<text class="fee-label">起送</text>
+					<text class="fee-value">¥{{ money(bill.shop.minPrice) }}</text>
+				</view>
+			</view>
+			<view class="dock-space"></view>
+		</view>
+
+		<view v-if="bill.shop != null && cart.lines.length > 0" class="dock">
+			<text class="dock-price">¥{{ money(bill.total) }}</text>
+			<view class="dock-go" :class="bill.lack > 0 ? 'dock-go-off' : ''" @click="checkout">
+				<text class="dock-go-text">{{ bill.lack > 0 ? '还差 ¥' + money(bill.lack) + ' 起送' : '去结算' }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { dishImage } from '../../common/data'
+	import { money } from '../../common/format'
+	import { openMain } from '../../common/nav'
+	import { cart, clearCart, hydrate, lineKey, quote, setCount } from '../../common/store'
+
+	const bill = computed(() => quote())
+
+	onShow(() => {
+		hydrate()
+	})
+
+	function onClear(): void {
+		uni.showModal({
+			title: '清空购物车',
+			content: '这店里选的菜会全部去掉。',
+			success(res) {
+				if (res.confirm) clearCart()
+			}
+		})
+	}
+
+	function checkout(): void {
+		if (bill.value.lack > 0) {
+			uni.showToast({ title: '还没到起送价', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pages/order/confirm' })
+	}
+
+	function goHome(): void {
+		openMain('/pages/index/index')
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+		padding-bottom: 24rpx;
+	}
+
+	.empty {
+		padding: 160rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.empty-title {
+		font-size: 34rpx;
+		color: #1f1a17;
+		font-weight: 700;
+	}
+
+	.empty-sub {
+		margin-top: 12rpx;
+		font-size: 26rpx;
+		color: #8c8178;
+	}
+
+	.empty-btn {
+		margin-top: 32rpx;
+		padding: 16rpx 40rpx;
+		border-radius: 999rpx;
+		background-color: #0097ff;
+	}
+
+	.empty-btn-text {
+		font-size: 28rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.card {
+		margin: 24rpx 32rpx 0 32rpx;
+		padding: 8rpx 24rpx 20rpx 24rpx;
+		border-radius: 24rpx;
+		background-color: #ffffff;
+	}
+
+	.shop-row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding-top: 16rpx;
+	}
+
+	.shop-name {
+		font-size: 32rpx;
+		color: #1f1a17;
+		font-weight: 700;
+	}
+
+	.clear {
+		font-size: 26rpx;
+		color: #8c8178;
+	}
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+		padding: 22rpx 0;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f3ece6;
+	}
+
+	.thumb {
+		width: 88rpx;
+		height: 88rpx;
+		border-radius: 12rpx;
+		margin-right: 16rpx;
+	}
+
+	.line-main {
+		flex: 1;
+		margin-right: 16rpx;
+	}
+
+	.line-name {
+		font-size: 28rpx;
+		color: #1f1a17;
+	}
+
+	.line-price {
+		margin-top: 6rpx;
+		font-size: 24rpx;
+		color: #e23d2b;
+	}
+
+	.stepper {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.step {
+		width: 48rpx;
+		height: 48rpx;
+		border-radius: 24rpx;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #e4d8ce;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.step-add {
+		background-color: #0097ff;
+		border-color: #0097ff;
+	}
+
+	.step-minus {
+		font-size: 32rpx;
+		color: #5c534c;
+		line-height: 48rpx;
+	}
+
+	.step-plus {
+		font-size: 32rpx;
+		color: #ffffff;
+		line-height: 48rpx;
+	}
+
+	.step-num {
+		width: 52rpx;
+		text-align: center;
+		font-size: 28rpx;
+		color: #1f1a17;
+	}
+
+	.fee {
+		flex-direction: row;
+		justify-content: space-between;
+		padding-top: 16rpx;
+	}
+
+	.fee-label {
+		font-size: 26rpx;
+		color: #5c534c;
+	}
+
+	.fee-value {
+		font-size: 26rpx;
+		color: #1f1a17;
+	}
+
+	.fee-cut {
+		font-size: 26rpx;
+		color: #e23d2b;
+	}
+
+	.dock-space {
+		height: 150rpx;
+	}
+
+	.dock {
+		position: fixed;
+		z-index: 20;
+		left: 32rpx;
+		right: 32rpx;
+		bottom: 24rpx;
+		height: 104rpx;
+		padding: 0 12rpx 0 32rpx;
+		border-radius: 52rpx;
+		background-color: #241c18;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.dock-price {
+		flex: 1;
+		font-size: 36rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.dock-go {
+		padding: 16rpx 32rpx;
+		border-radius: 999rpx;
+		background-color: #0097ff;
+	}
+
+	.dock-go-off {
+		background-color: #5c534c;
+	}
+
+	.dock-go-text {
+		font-size: 26rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+</style>

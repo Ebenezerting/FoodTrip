@@ -1,0 +1,122 @@
+<template>
+	<view class="page">
+		<view v-if="list.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+			<text class="empty-title">还没有收藏</text>
+			<text class="empty-sub">在店铺页点「收藏」</text>
+		</view>
+		<view v-for="shop in list" :key="shop.id" class="wrap">
+			<shop-card :shopId="shop.id" />
+			<text class="remove" @click="remove(shop.id)">取消收藏</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { favorites, hydrate, toggleFavorite } from '../../common/store'
+	import type { Shop } from '../../common/types'
+
+	hydrate()
+	onShow(() => {
+		hydrate()
+	})
+
+	const list = computed((): Shop[] => {
+		const shops: Shop[] = []
+		for (let i = 0; i < favorites.ids.length; i++) {
+			const shop = findShop(favorites.ids[i])
+			if (shop != null) shops.push(shop)
+		}
+		return shops
+	})
+
+	function remove(id: string): void {
+		toggleFavorite(id)
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+		padding-bottom: 32rpx;
+	}
+
+	.empty {
+		padding: 140rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; }
+	.empty-title {
+		margin-top: 16rpx;
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.empty-sub {
+		margin-top: 8rpx;
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.card {
+		margin: 20rpx 32rpx 0 32rpx;
+		padding: 20rpx;
+		border-radius: 20rpx;
+		background-color: #ffffff;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.main {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.cover {
+		width: 96rpx;
+		height: 96rpx;
+		border-radius: 16rpx;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.cover-text {
+		font-size: 26rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.info {
+		flex: 1;
+		margin-left: 16rpx;
+	}
+
+	.name {
+		font-size: 30rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.meta {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: #8a93a0;
+	}
+
+	.wrap {
+		margin-bottom: 4rpx;
+	}
+
+	.remove {
+		align-self: flex-end;
+		margin-right: 40rpx;
+		margin-bottom: 8rpx;
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+</style>

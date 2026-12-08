@@ -1,0 +1,74 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<image class="hero" src="/static/mine/vip.jpg" mode="aspectFill"></image>
+			<view class="card-copy">
+				<text class="title">饭途会员</text>
+				<text class="until">有效期至 {{ wallet.vipUntil }}</text>
+			</view>
+		</view>
+		<view class="block">
+			<text class="block-title">会员特权</text>
+			<view v-for="item in perks" :key="item.name" class="row">
+				<image class="ico" :src="item.image" mode="aspectFill"></image>
+				<view class="copy">
+					<text class="name">{{ item.name }}</text>
+					<text class="desc">{{ item.desc }}</text>
+				</view>
+			</view>
+		</view>
+		<view class="btn" @click="claim">
+			<text class="btn-text">领取免配送券</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { claimCoupon, coupons, hydrate, wallet } from '../../common/store'
+
+	const perks = [
+		{ name: '免配送券', desc: '领一张减免配送费的会员券', image: '/static/mine/rush.jpg' },
+		{ name: '吃货豆加倍', desc: '订单送达后，吃货豆按实付金额双倍计入', image: '/static/mine/bean.jpg' },
+		{ name: '专属客服', desc: '客服页会标出会员，并可按订单提问', image: '/static/mine/service.jpg' },
+		{ name: '会员价', desc: '有效期内每件菜结算减 1 元', image: '/static/mine/sale.jpg' }
+	]
+
+	hydrate()
+
+	function owned(): boolean {
+		for (let i = 0; i < coupons.list.length; i++) {
+			if (coupons.list[i].id === 'cp-vip-ship') return true
+		}
+		return false
+	}
+
+	function claim(): void {
+		if (owned()) {
+			uni.showToast({ title: '这张券已经在卡包里', icon: 'none' })
+			return
+		}
+		if (claimCoupon('cp-vip-ship')) {
+			uni.showToast({ title: '已放入红包卡券', icon: 'success' })
+			return
+		}
+		uni.showToast({ title: '暂时领不了', icon: 'none' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.card { margin: 24rpx; padding: 24rpx; border-radius: 20rpx; background-color: #0097ff; flex-direction: row; align-items: center; }
+	.hero { width: 96rpx; height: 96rpx; border-radius: 24rpx; }
+	.card-copy { flex: 1; margin-left: 20rpx; }
+	.title { font-size: 36rpx; color: #ffffff; font-weight: 700; }
+	.until { margin-top: 8rpx; font-size: 24rpx; color: #d7f1ff; }
+	.block { margin: 0 24rpx; padding: 8rpx 24rpx 12rpx 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.block-title { margin-top: 16rpx; font-size: 30rpx; color: #191919; font-weight: 700; }
+	.row { flex-direction: row; align-items: center; padding: 18rpx 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f2f3f5; }
+	.ico { width: 72rpx; height: 72rpx; border-radius: 18rpx; }
+	.copy { flex: 1; margin-left: 16rpx; }
+	.name { font-size: 28rpx; color: #191919; font-weight: 700; }
+	.desc { margin-top: 6rpx; font-size: 24rpx; color: #8a93a0; }
+	.btn { margin: 32rpx 24rpx; height: 88rpx; border-radius: 16rpx; background-color: #0097ff; align-items: center; justify-content: center; }
+	.btn-text { font-size: 30rpx; color: #ffffff; font-weight: 700; }
+</style>

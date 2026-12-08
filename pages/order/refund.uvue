@@ -1,0 +1,80 @@
+<template>
+	<view class="page">
+		<view v-if="order == null" class="empty">
+			<text class="empty-text">找不到这张订单</text>
+		</view>
+		<view v-else>
+			<view class="status">
+				<image class="status-ico" src="/static/mine/refund.jpg" mode="aspectFill"></image>
+				<text class="status-title">{{ order.refundStatus === '' ? '申请退款' : order.refundStatus }}</text>
+				<text class="status-sub">{{ order.shopName }} · ¥{{ money(order.total) }}</text>
+			</view>
+			<view v-if="order.refundStatus === ''" class="card">
+				<text class="label">退款原因</text>
+				<view v-for="item in reasons" :key="item" class="row" @click="pick(item)">
+					<text class="name">{{ item }}</text>
+					<text class="mark">{{ reason === item ? '✓' : '' }}</text>
+				</view>
+				<view class="btn" @click="submit">
+					<text class="btn-text">提交申请</text>
+				</view>
+			</view>
+			<view v-else class="card">
+				<text class="reason">原因：{{ order.refundReason }}</text>
+				<text class="tip">这是演示退款。审核通过后红包会退回，订单状态仍保留。</text>
+				<view v-if="order.refundStatus === '退款中'" class="btn" @click="pass">
+					<text class="btn-text">模拟审核通过</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { money } from '../../common/format'
+	import { findOrder, finishRefund, hydrate, requestRefund } from '../../common/store'
+	import type { Order } from '../../common/types'
+
+	const reasons = ['计划有变', '买错了', '送太慢', '餐品问题', '其他']
+	const orderId = ref('')
+	const reason = ref('计划有变')
+	const order = computed((): Order | null => findOrder(orderId.value))
+
+	onLoad((query) => {
+		hydrate()
+		orderId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+
+	function pick(item: string): void {
+		reason.value = item
+	}
+
+	function submit(): void {
+		const ok = requestRefund(orderId.value, reason.value)
+		if (!ok) uni.showToast({ title: '这张订单不能退款', icon: 'none' })
+	}
+
+	function pass(): void {
+		finishRefund(orderId.value)
+		uni.showToast({ title: '已退款', icon: 'none' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f5f5; }
+	.empty { padding: 120rpx; align-items: center; }
+	.empty-text { font-size: 30rpx; color: #191919; }
+	.status { background-color: #00a6ff; padding: 36rpx 32rpx; }
+	.status-ico { width: 72rpx; height: 72rpx; border-radius: 18rpx; margin-bottom: 12rpx; }
+	.status-title { font-size: 40rpx; color: #ffffff; font-weight: 700; }
+	.status-sub { margin-top: 8rpx; font-size: 24rpx; color: #d7f1ff; }
+	.card { margin: 24rpx; padding: 8rpx 24rpx 24rpx 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.label { margin-top: 16rpx; font-size: 28rpx; color: #191919; font-weight: 700; }
+	.row { flex-direction: row; align-items: center; height: 88rpx; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f5f5f5; }
+	.name { flex: 1; font-size: 28rpx; color: #191919; }
+	.mark { font-size: 32rpx; color: #00a6ff; }
+	.reason { margin-top: 16rpx; font-size: 28rpx; color: #191919; }
+	.tip { margin-top: 8rpx; font-size: 24rpx; color: #999999; }
+	.btn { margin-top: 24rpx; height: 88rpx; border-radius: 44rpx; background-color: #00a6ff; align-items: center; justify-content: center; }
+	.btn-text { font-size: 30rpx; color: #ffffff; font-weight: 700; }
+</style>

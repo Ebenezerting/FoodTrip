@@ -1,0 +1,465 @@
+<template>
+	<view class="page">
+		<view class="search-row">
+			<view class="city" @click="openCity">
+				<text class="city-name">{{ region.name }}</text>
+				<text class="city-caret">▼</text>
+			</view>
+			<view class="search">
+				<view class="mag">
+					<view class="mag-ring"></view>
+					<view class="mag-bar"></view>
+				</view>
+				<input class="search-input" v-model="keyword" placeholder="请输入地址" placeholder-class="ph" />
+			</view>
+		</view>
+
+		<view class="map-box">
+			<web-view v-if="mapReady" class="map-view" :src="pinUrl"></web-view>
+		</view>
+
+		<view class="tip">
+			<text class="tip-mark">!</text>
+			<text class="tip-text">为帮助骑手准确配送，请选择更精准的地址，如1号楼</text>
+		</view>
+
+		<scroll-view class="scroller" scroll-y="true" :show-scrollbar="false">
+			<view v-if="shown.length === 0" class="empty">
+				<text class="empty-text">附近没有匹配的地址</text>
+			</view>
+			<view v-for="item in shown" :key="item.id" class="poi" @click="choose(item)">
+				<view class="radio" :class="item.id === selectedId ? 'radio-on' : ''">
+					<text v-if="item.id === selectedId" class="radio-mark">✓</text>
+				</view>
+				<view class="poi-main">
+					<text class="poi-name" :class="item.id === selectedId ? 'poi-name-on' : ''">{{ item.name }}</text>
+					<text class="poi-addr" lines="1">{{ item.address }}</text>
+				</view>
+				<text class="poi-dist">{{ item.distanceText }}</text>
+			</view>
+		</scroll-view>
+
+		<view class="dock">
+			<view class="ok" @click="confirm">
+				<text class="ok-text" @click="confirm">确认</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { shops } from '../../common/data'
+	import { homePoint, pinSrc } from '../../common/geo'
+	import { book, hydrate, region, stageAddressPick } from '../../common/store'
+
+	type Spot = {
+		id: string
+		name: string
+		address: string
+		latitude: number
+		longitude: number
+		distance: number
+		distanceText: string
+	}
+
+	const keyword = ref('')
+	const selectedId = ref('')
+	const centerLat = ref(homePoint.latitude)
+	const centerLng = ref(homePoint.longitude)
+	const listLat = ref(homePoint.latitude)
+	const listLng = ref(homePoint.longitude)
+	const fromId = ref('new')
+	const mapLat = ref(homePoint.latitude)
+	const mapLng = ref(homePoint.longitude)
+	const mapName = ref('收货位置')
+	const mapReady = ref(false)
+	const leaving = ref(false)
+
+	const pinUrl = computed((): string => {
+		return pinSrc({ latitude: mapLat.value, longitude: mapLng.value }, mapName.value) + '&pick=1'
+	})
+
+	const shown = computed((): Spot[] => {
+		const key = keyword.value.trim()
+		const list: Spot[] = []
+		const spots = nearby()
+		for (let i = 0; i < spots.length; i++) {
+			const item = spots[i]
+			if (key !== '' && item.name.indexOf(key) < 0 && item.address.indexOf(key) < 0) continue
+			const distance = meters(listLat.value, listLng.value, item.latitude, item.longitude)
+			list.push({
+				id: item.id,
+				name: item.name,
+				address: item.address,
+				latitude: item.latitude,
+				longitude: item.longitude,
+				distance: distance,
+				distanceText: formatMeters(distance)
+			})
+		}
+		list.sort((a, b) => a.distance - b.distance)
+		if (key === '' && list.length > 8) return list.slice(0, 8)
+		return list
+	})
+
+	hydrate()
+	onLoad((query) => {
+		const lat = query != null && query.lat != null ? Number(query.lat) : homePoint.latitude
+		const lng = query != null && query.lng != null ? Number(query.lng) : homePoint.longitude
+		centerLat.value = lat !== 0 && !isNaN(lat) ? lat : homePoint.latitude
+		centerLng.value = lng !== 0 && !isNaN(lng) ? lng : homePoint.longitude
+		listLat.value = centerLat.value
+		listLng.value = centerLng.value
+		mapLat.value = centerLat.value
+		mapLng.value = centerLng.value
+		fromId.value = query != null && query.from != null ? String(query.from) : 'new'
+		const first = nearest()
+		if (first != null) {
+			selectedId.value = first.id
+			mapName.value = first.name
+		}
+		mapReady.value = true
+	})
+	onShow(() => {
+		hydrate()
+	})
+	onMounted(() => {
+		const host = globalThis as { addEventListener?: (name: string, fn: (event: MessageEvent) => void) => void }
+		if (host.addEventListener != null) host.addEventListener('message', onMapMessage)
+	})
+	onUnload(() => {
+		const host = globalThis as { removeEventListener?: (name: string, fn: (event: MessageEvent) => void) => void }
+		if (host.removeEventListener != null) host.removeEventListener('message', onMapMessage)
+	})
+
+	function onMapMessage(event: MessageEvent): void {
+		if (leaving.value) return
+		const data = event.data as { type?: string, lat?: number, lng?: number } | null
+		if (data == null || data.type !== 'fantu-pin') return
+		if (typeof data.lat !== 'number' || typeof data.lng !== 'number') return
+		centerLat.value = data.lat
+		centerLng.value = data.lng
+		listLat.value = data.lat
+		listLng.value = data.lng
+		const first = nearest()
+		if (first != null) selectedId.value = first.id
+	}
+
+	function nearby(): Array<{ id: string, name: string, address: string, latitude: number, longitude: number }> {
+		const list: Array<{ id: string, name: string, address: string, latitude: number, longitude: number }> = []
+		pushSpot(list, 'park-a', '科技园创新大厦 A 座', '深圳市南山区科技园一路 12 号', 22.5406, 113.9514)
+		pushSpot(list, 'park', '科技园创新大厦', '深圳市南山区科技园一路 12 号', 22.5409, 113.9511)
+		pushSpot(list, 'park-b', '科技园创新大厦 B 座', '深圳市南山区科技园一路 18 号', 22.5412, 113.9518)
+		pushSpot(list, 'park-2', '科技园创新大厦 2 号楼', '深圳市南山区科技园一路 8 号', 22.5402, 113.9508)
+		pushSpot(list, 'work', '软件园二期 3 号楼', '深圳市南山区软件园二期 3 号楼', 22.5502, 113.9428)
+		for (let i = 0; i < shops.length; i++) {
+			const shop = shops[i]
+			pushSpot(list, 'shop-' + shop.id, shop.name, '深圳市南山区' + shop.location, shop.latitude, shop.longitude)
+		}
+		for (let i = 0; i < book.list.length; i++) {
+			const item = book.list[i]
+			const line = item.door === '' ? item.area : item.area + ' ' + item.door
+			pushSpot(list, 'addr-' + item.id, item.area, line, item.latitude, item.longitude)
+		}
+		return list
+	}
+
+	function pushSpot(list: Array<{ id: string, name: string, address: string, latitude: number, longitude: number }>, id: string, name: string, address: string, latitude: number, longitude: number): void {
+		for (let i = 0; i < list.length; i++) {
+			if (list[i].id === id || list[i].name === name) return
+		}
+		list.push({ id: id, name: name, address: address, latitude: latitude, longitude: longitude })
+	}
+
+	function nearest(): { id: string, name: string } | null {
+		const spots = nearby()
+		let best: { id: string, name: string } | null = null
+		let bestD = 0
+		for (let i = 0; i < spots.length; i++) {
+			const distance = meters(listLat.value, listLng.value, spots[i].latitude, spots[i].longitude)
+			if (best == null || distance < bestD) {
+				best = { id: spots[i].id, name: spots[i].name }
+				bestD = distance
+			}
+		}
+		return best
+	}
+
+	function meters(lat: number, lng: number, lat2: number, lng2: number): number {
+		const dlat = (lat - lat2) * 111000
+		const dlng = (lng - lng2) * 111000 * Math.cos(lat * Math.PI / 180)
+		return Math.round(Math.sqrt(dlat * dlat + dlng * dlng))
+	}
+
+	function formatMeters(distance: number): string {
+		if (distance < 1000) return String(distance) + 'm'
+		const text = String(Math.round(distance / 100) / 10)
+		return text + 'km'
+	}
+
+	function openCity(): void {
+		uni.navigateTo({ url: '/pages/address/city' })
+	}
+
+	function choose(item: Spot): void {
+		selectedId.value = item.id
+		const doc = (globalThis as { document?: { querySelector: (selector: string) => { contentWindow?: { postMessage: (data: unknown, origin: string) => void } } | null } }).document
+		if (doc == null) return
+		const frame = doc.querySelector('iframe')
+		if (frame != null && frame.contentWindow != null) {
+			frame.contentWindow.postMessage({ type: 'fantu-center', lat: item.latitude, lng: item.longitude, name: item.name }, '*')
+		}
+	}
+
+	function confirm(): void {
+		if (leaving.value) return
+		let picked: Spot | null = null
+		const spots = nearby()
+		for (let i = 0; i < spots.length; i++) {
+			if (spots[i].id === selectedId.value) {
+				picked = {
+					id: spots[i].id,
+					name: spots[i].name,
+					address: spots[i].address,
+					latitude: spots[i].latitude,
+					longitude: spots[i].longitude,
+					distance: 0,
+					distanceText: ''
+				}
+			}
+		}
+		if (picked == null) {
+			uni.showToast({ title: '请选择地址', icon: 'none' })
+			return
+		}
+		leaving.value = true
+		stageAddressPick(picked.name, '', picked.latitude, picked.longitude)
+		mapReady.value = false
+		const backUrl = '/pages/address/address?id=' + fromId.value
+		setTimeout(() => {
+			const stack = getCurrentPages()
+			if (stack.length > 1) {
+				uni.navigateBack()
+				return
+			}
+			uni.redirectTo({ url: backUrl })
+		}, 60)
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #ffffff;
+	}
+
+	.search-row {
+		flex-direction: row;
+		align-items: center;
+		margin: 16rpx 24rpx 12rpx 24rpx;
+	}
+
+	.city {
+		flex-direction: row;
+		align-items: center;
+		margin-right: 16rpx;
+	}
+
+	.city-name {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.city-caret {
+		margin-left: 6rpx;
+		font-size: 16rpx;
+		color: #191919;
+	}
+
+	.search {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		height: 68rpx;
+		padding: 0 20rpx;
+		border-radius: 34rpx;
+		background-color: #f3f4f6;
+	}
+
+	.mag {
+		width: 28rpx;
+		height: 28rpx;
+		margin-right: 10rpx;
+		position: relative;
+	}
+
+	.mag-ring {
+		position: absolute;
+		left: 0;
+		top: 2rpx;
+		width: 16rpx;
+		height: 16rpx;
+		border-radius: 8rpx;
+		border-width: 2px;
+		border-style: solid;
+		border-color: #b0b6bf;
+	}
+
+	.mag-bar {
+		position: absolute;
+		left: 14rpx;
+		top: 16rpx;
+		width: 10rpx;
+		height: 2px;
+		background-color: #b0b6bf;
+		transform: rotate(45deg);
+	}
+
+	.search-input {
+		flex: 1;
+		height: 68rpx;
+		font-size: 28rpx;
+		color: #191919;
+		background-color: #f3f4f6;
+	}
+
+	.ph {
+		color: #b0b6bf;
+		font-size: 28rpx;
+	}
+
+	.map-box {
+		height: 460rpx;
+		background-color: #dbe7ef;
+		overflow: hidden;
+	}
+
+	.map-view {
+		width: 750rpx;
+		height: 460rpx;
+	}
+
+	.tip {
+		flex-direction: row;
+		align-items: center;
+		padding: 16rpx 24rpx;
+		background-color: #fff6ee;
+	}
+
+	.tip-mark {
+		width: 32rpx;
+		height: 32rpx;
+		border-radius: 16rpx;
+		background-color: #ff6a00;
+		color: #ffffff;
+		font-size: 22rpx;
+		text-align: center;
+		line-height: 32rpx;
+		margin-right: 12rpx;
+	}
+
+	.tip-text {
+		flex: 1;
+		font-size: 24rpx;
+		color: #c2410c;
+	}
+
+	.scroller {
+		flex: 1;
+	}
+
+	.empty {
+		padding: 48rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-text {
+		font-size: 28rpx;
+		color: #8a93a0;
+	}
+
+	.poi {
+		flex-direction: row;
+		align-items: center;
+		padding: 22rpx 32rpx;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f2f3f5;
+	}
+
+	.radio {
+		width: 36rpx;
+		height: 36rpx;
+		border-radius: 18rpx;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #d5dbe3;
+		align-items: center;
+		justify-content: center;
+		margin-right: 16rpx;
+	}
+
+	.radio-on {
+		background-color: #0097ff;
+		border-color: #0097ff;
+	}
+
+	.radio-mark {
+		font-size: 22rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+
+	.poi-main {
+		flex: 1;
+		margin-right: 16rpx;
+	}
+
+	.poi-name {
+		font-size: 30rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.poi-name-on {
+		color: #0097ff;
+	}
+
+	.poi-addr {
+		margin-top: 6rpx;
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+
+	.poi-dist {
+		font-size: 24rpx;
+		color: #8a93a0;
+	}
+
+	.dock {
+		padding: 16rpx 32rpx 24rpx 32rpx;
+		background-color: #ffffff;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #f2f3f5;
+	}
+
+	.ok {
+		height: 88rpx;
+		border-radius: 16rpx;
+		background-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.ok-text {
+		width: 686rpx;
+		height: 88rpx;
+		line-height: 88rpx;
+		text-align: center;
+		font-size: 32rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+</style>

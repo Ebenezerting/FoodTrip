@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+	<title>配送地图</title>
+	<style>
+		html, body { margin: 0; height: 100%; background: #dbe7ef; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+		#map { position: relative; width: 100%; height: 100%; overflow: hidden; }
+		.tile { position: absolute; width: 256px; height: 256px; }
+		#line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+		.pin { position: absolute; transform: translate(-50%, -100%); text-align: center; z-index: 2; }
+		.dot { width: 30px; height: 30px; margin: 0 auto; border-radius: 15px 15px 15px 4px; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28); }
+		.dot span { transform: rotate(45deg); color: #fff; font-size: 12px; font-weight: 700; }
+		.shop .dot { background: #ff6a00; }
+		.me .dot { background: #0097ff; }
+		.rider .dot { background: #16a34a; }
+		.name { display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.94); color: #191919; font-size: 11px; white-space: nowrap; }
+		.credit { position: absolute; left: 8px; bottom: 6px; z-index: 3; padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.86); color: #667085; font-size: 10px; }
+	</style>
+</head>
+<body>
+	<div id="map"></div>
+	<script>
+		var query = new URLSearchParams(location.search)
+		function num(key) {
+			var value = Number(query.get(key))
+			return isFinite(value) ? value : 0
+		}
+		function worldX(lng, zoom) {
+			return (lng + 180) / 360 * Math.pow(2, zoom)
+		}
+		function worldY(lat, zoom) {
+			var rad = lat * Math.PI / 180
+			return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * Math.pow(2, zoom)
+		}
+		var shop = { lat: num('slat'), lng: num('slng'), name: query.get('sname') || '商家', kind: 'shop', mark: '店' }
+		var user = { lat: num('ulat'), lng: num('ulng'), name: query.get('uname') || '我', kind: 'me', mark: '我' }
+		var points = [shop, user]
+		if (query.get('rlat')) {
+			points.push({ lat: num('rlat'), lng: num('rlng'), name: query.get('rname') || '骑手', kind: 'rider', mark: '骑' })
+		}
+		var map = document.getElementById('map')
+		function draw() {
+			var width = map.clientWidth || 360
+			var height = map.clientHeight || 220
+			var zoom = 15
+			for (var z = 16; z >= 13; z--) {
+				var minX = Infinity
+				var maxX = -Infinity
+				var minY = Infinity
+				var maxY = -Infinity
+				for (var i = 0; i < points.length; i++) {
+					var px = worldX(points[i].lng, z) * 256
+					var py = worldY(points[i].lat, z) * 256
+					if (px < minX) minX = px
+					if (px > maxX) maxX = px
+					if (py < minY) minY = py
+					if (py > maxY) maxY = py
+				}
+				if (maxX - minX < width - 96 && maxY - minY < height - 96) {
+					zoom = z
+					break
+				}
+				zoom = z
+			}
+			var left = Infinity
+			var right = -Infinity
+			var top = Infinity
+			var bottom = -Infinity
+			for (var j = 0; j < points.length; j++) {
+				var x = worldX(points[j].lng, zoom) * 256
+				var y = worldY(points[j].lat, zoom) * 256
+				if (x < left) left = x
+				if (x > right) right = x
+				if (y < top) top = y
+				if (y > bottom) bottom = y
+			}
+			var originX = (left + right) / 2 - width / 2
+			var originY = (top + bottom) / 2 - height / 2
+			map.innerHTML = ''
+			var tileLeft = Math.floor(originX / 256)
+			var tileRight = Math.floor((originX + width) / 256)
+			var tileTop = Math.floor(originY / 256)
+			var tileBottom = Math.floor((originY + height) / 256)
+			for (var tx = tileLeft; tx <= tileRight; tx++) {
+				for (var ty = tileTop; ty <= tileBottom; ty++) {
+					var img = document.createElement('img')
+					img.className = 'tile'
+					img.style.left = (tx * 256 - originX) + 'px'
+					img.style.top = (ty * 256 - originY) + 'px'
+					img.alt = ''
+					img.referrerPolicy = 'no-referrer'
+					img.src = 'https://tile.openstreetmap.org/' + zoom + '/' + tx + '/' + ty + '.png'
+					img.onerror = function () {
+						this.onerror = null
+						this.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + zoom + '/' + ty + '/' + tx
+					}
+					map.appendChild(img)
+				}
+			}
+			function place(lng, lat) {
+				return {
+					x: worldX(lng, zoom) * 256 - originX,
+					y: worldY(lat, zoom) * 256 - originY
+				}
+			}
+			var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+			svg.setAttribute('id', 'line')
+			var line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+			var from = place(shop.lng, shop.lat)
+			var to = place(user.lng, user.lat)
+			line.setAttribute('x1', String(from.x))
+			line.setAttribute('y1', String(from.y))
+			line.setAttribute('x2', String(to.x))
+			line.setAttribute('y2', String(to.y))
+			line.setAttribute('stroke', '#0097ff')
+			line.setAttribute('stroke-width', '4')
+			line.setAttribute('stroke-linecap', 'round')
+			line.setAttribute('stroke-dasharray', '8 7')
+			svg.appendChild(line)
+			map.appendChild(svg)
+			for (var n = 0; n < points.length; n++) {
+				var spot = place(points[n].lng, points[n].lat)
+				var pin = document.createElement('div')
+				pin.className = 'pin ' + points[n].kind
+				pin.style.left = spot.x + 'px'
+				pin.style.top = spot.y + 'px'
+				pin.innerHTML = '<div class="dot"><span>' + points[n].mark + '</span></div><div class="name">' + points[n].name + '</div>'
+				map.appendChild(pin)
+			}
+			var credit = document.createElement('div')
+			credit.className = 'credit'
+			credit.textContent = '© OpenStreetMap'
+			map.appendChild(credit)
+		}
+		draw()
+		window.addEventListener('resize', draw)
+	</script>
+</body>
+</html>

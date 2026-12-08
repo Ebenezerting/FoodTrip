@@ -1,0 +1,71 @@
+<template>
+	<view class="page">
+		<view class="head">
+			<text class="title">{{ title }}</text>
+			<text class="sub">{{ list.length }} 家店正在营业</text>
+		</view>
+		<view v-if="list.length === 0" class="empty">
+			<image class="empty-img" src="/static/mine/empty.jpg" mode="aspectFill"></image>
+			<text class="empty-text">这个分类暂时没有商家</text>
+		</view>
+		<shop-card v-for="shop in list" :key="shop.id" :shopId="shop.id" />
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { shops } from '../../common/data'
+	import type { Shop } from '../../common/types'
+
+	const title = ref('美食')
+	const list = computed((): Shop[] => {
+		if (title.value === '美食' || title.value === '全部') return shops.slice()
+		const next: Shop[] = []
+		for (let i = 0; i < shops.length; i++) {
+			if (shops[i].category === title.value) next.push(shops[i])
+		}
+		return next
+	})
+
+	onLoad((query) => {
+		const name = query != null && query.name != null ? String(query.name) : '美食'
+		title.value = name
+		uni.setNavigationBarTitle({ title: name })
+	})
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f5f5;
+		padding-top: 16rpx;
+		padding-bottom: 24rpx;
+	}
+
+	.head {
+		padding: 8rpx 32rpx 16rpx 32rpx;
+	}
+
+	.title {
+		font-size: 36rpx;
+		color: #191919;
+		font-weight: 700;
+	}
+
+	.sub {
+		margin-top: 4rpx;
+		font-size: 24rpx;
+		color: #999999;
+	}
+
+	.empty {
+		padding: 80rpx;
+		align-items: center;
+	}
+
+	.empty-img { width: 220rpx; height: 220rpx; border-radius: 24rpx; margin-bottom: 16rpx; }
+
+	.empty-text {
+		font-size: 28rpx;
+		color: #999999;
+	}
+</style>

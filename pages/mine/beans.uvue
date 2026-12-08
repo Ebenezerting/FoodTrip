@@ -1,0 +1,58 @@
+<template>
+	<view class="page">
+		<view class="card">
+			<image class="hero" src="/static/mine/bean.jpg" mode="aspectFill"></image>
+			<text class="num">{{ wallet.beans }}</text>
+			<text class="label">当前吃货豆</text>
+			<text class="rule">100 豆抵 1 元。订单标成已送达后按实付记豆，会员双倍。</text>
+			<view class="btn" @click="take">
+				<text class="btn-text">领取 5 吃货豆</text>
+			</view>
+		</view>
+		<view class="block">
+			<text class="title">收支记录</text>
+			<view v-for="item in wallet.logs" :key="item.id" class="row">
+				<image class="ico" src="/static/mine/bean.jpg" mode="aspectFill"></image>
+				<view class="copy">
+					<text class="name">{{ item.title }}</text>
+					<text class="time">{{ item.time }}</text>
+				</view>
+				<text class="delta" :class="item.delta < 0 ? 'delta-off' : ''">{{ item.delta > 0 ? '+' + item.delta : item.delta }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { claimDailyBeans, hydrate, wallet } from '../../common/store'
+
+	hydrate()
+
+	function take(): void {
+		if (claimDailyBeans()) {
+			uni.showToast({ title: '已领取 5 吃货豆', icon: 'success' })
+			return
+		}
+		uni.showToast({ title: '今天已经领过了', icon: 'none' })
+	}
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.card { margin: 24rpx; padding: 32rpx; border-radius: 20rpx; background-color: #ffffff; align-items: center; }
+	.hero { width: 120rpx; height: 120rpx; border-radius: 32rpx; }
+	.num { margin-top: 12rpx; font-size: 64rpx; color: #ff6a00; font-weight: 700; }
+	.label { margin-top: 4rpx; font-size: 26rpx; color: #8a93a0; }
+	.rule { margin-top: 12rpx; font-size: 24rpx; color: #5c6773; text-align: center; }
+	.btn { margin-top: 20rpx; width: 280rpx; height: 72rpx; border-radius: 36rpx; background-color: #ff6a00; align-items: center; justify-content: center; }
+	.btn-text { font-size: 26rpx; color: #ffffff; font-weight: 700; }
+	.block { margin: 0 24rpx; padding: 8rpx 24rpx 12rpx 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.title { margin-top: 16rpx; font-size: 30rpx; color: #191919; font-weight: 700; }
+	.row { flex-direction: row; align-items: center; padding: 16rpx 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #f2f3f5; }
+	.ico { width: 64rpx; height: 64rpx; border-radius: 16rpx; }
+	.copy { flex: 1; margin-left: 16rpx; }
+	.name { font-size: 28rpx; color: #191919; }
+	.time { margin-top: 4rpx; font-size: 22rpx; color: #8a93a0; }
+	.delta { font-size: 30rpx; color: #ff6a00; font-weight: 700; }
+	.delta-off { color: #8a93a0; }
+</style>

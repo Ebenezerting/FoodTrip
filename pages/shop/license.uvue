@@ -1,0 +1,63 @@
+<template>
+	<view class="page">
+		<view v-if="shop == null" class="empty">
+			<text class="empty-text">没有这家店</text>
+		</view>
+		<scroll-view v-else class="scroller" scroll-y="true" :show-scrollbar="false">
+			<image class="cover" :src="shop.coverImage" mode="aspectFill"></image>
+			<view class="card">
+				<text class="name">{{ shop.name }}</text>
+				<text class="line">地址 {{ shop.location }}</text>
+				<text class="line">电话 {{ shop.phone }}</text>
+				<text class="line">营业 {{ shop.hours }}</text>
+				<text class="line">公告 {{ shop.notice }}</text>
+			</view>
+			<view class="card">
+				<text class="title">店内图片</text>
+				<view class="photos">
+					<image class="photo" :src="shop.coverImage" mode="aspectFill"></image>
+					<image v-for="dish in photos" :key="dish.id" class="photo" :src="dish.image" mode="aspectFill"></image>
+				</view>
+			</view>
+			<view class="card">
+				<text class="title">食品安全</text>
+				<text class="line">本机演示不接入真实证照，也不展示许可证编号。</text>
+				<text class="line">下单后请当面核对封签、餐品和餐具。</text>
+			</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import type { Dish, Shop } from '../../common/types'
+
+	const shopId = ref('')
+	const shop = computed((): Shop | null => findShop(shopId.value))
+	const photos = computed((): Dish[] => {
+		const current = shop.value
+		if (current == null) return []
+		const list: Dish[] = []
+		const cap = current.dishes.length < 3 ? current.dishes.length : 3
+		for (let i = 0; i < cap; i++) list.push(current.dishes[i])
+		return list
+	})
+
+	onLoad((query) => {
+		shopId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+</script>
+
+<style>
+	.page { flex: 1; background-color: #f5f6f8; }
+	.scroller { flex: 1; }
+	.empty { padding: 80rpx; align-items: center; }
+	.empty-text { font-size: 28rpx; color: #8a93a0; }
+	.cover { width: 750rpx; height: 280rpx; }
+	.card { margin: 16rpx 24rpx 0 24rpx; padding: 24rpx; border-radius: 16rpx; background-color: #ffffff; }
+	.name { font-size: 34rpx; color: #191919; font-weight: 700; }
+	.title { font-size: 30rpx; color: #191919; font-weight: 700; }
+	.line { margin-top: 12rpx; font-size: 26rpx; color: #5c6773; }
+	.photos { flex-direction: row; margin-top: 16rpx; }
+	.photo { width: 148rpx; height: 148rpx; border-radius: 12rpx; margin-right: 12rpx; }
+</style>

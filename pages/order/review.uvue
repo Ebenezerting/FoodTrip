@@ -1,0 +1,192 @@
+<template>
+	<view class="page">
+		<view v-if="order == null" class="empty">
+			<text class="empty-title">找不到这张订单</text>
+		</view>
+		<view v-else-if="order.reviewId !== ''" class="empty">
+			<text class="empty-title">已经评价过了</text>
+		</view>
+		<view v-else>
+			<view class="card">
+				<image v-if="cover !== ''" class="cover" :src="cover" mode="aspectFill"></image>
+				<text class="shop">{{ order.shopName }}</text>
+				<text class="ask">这次吃得怎么样？</text>
+				<view class="stars">
+					<text v-for="n in starList" :key="n" class="star" :class="stars >= n ? 'star-on' : ''" @click="setStars(n)">★</text>
+				</view>
+				<view class="tags">
+					<view v-for="tag in tagOptions" :key="tag" class="tag" :class="picked(tag) ? 'tag-on' : ''" @click="toggle(tag)">
+						<text class="tag-text" :class="picked(tag) ? 'tag-text-on' : ''">{{ tag }}</text>
+					</view>
+				</view>
+				<textarea class="text" v-model="text" placeholder="味道、包装、配送，随便写两句" placeholder-class="ph" />
+			</view>
+			<view class="btn" @click="submit">
+				<text class="btn-text">提交评价</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { findShop } from '../../common/data'
+	import { findOrder, hydrate, submitReview } from '../../common/store'
+	import type { Order } from '../../common/types'
+
+	const starList = [1, 2, 3, 4, 5]
+	const tagOptions = ['味道好', '包装好', '送达快', '分量足', '会再买']
+	const orderId = ref('')
+	const stars = ref(5)
+	const text = ref('')
+	const tags = ref<string[]>([])
+	const order = computed((): Order | null => findOrder(orderId.value))
+	const cover = computed((): string => {
+		if (order.value == null) return ''
+		const shop = findShop(order.value.shopId)
+		return shop == null ? '' : shop.coverImage
+	})
+
+	onLoad((query) => {
+		hydrate()
+		orderId.value = query != null && query.id != null ? String(query.id) : ''
+	})
+
+	function setStars(n: number): void {
+		stars.value = n
+	}
+
+	function picked(tag: string): boolean {
+		return tags.value.indexOf(tag) >= 0
+	}
+
+	function toggle(tag: string): void {
+		const index = tags.value.indexOf(tag)
+		if (index >= 0) tags.value.splice(index, 1)
+		else tags.value.push(tag)
+	}
+
+	function submit(): void {
+		if (text.value.trim() === '' && tags.value.length === 0) {
+			uni.showToast({ title: '写一句，或选个标签', icon: 'none' })
+			return
+		}
+		const ok = submitReview(orderId.value, stars.value, text.value.trim(), tags.value.slice())
+		if (!ok) {
+			uni.showToast({ title: '现在还不能评价', icon: 'none' })
+			return
+		}
+		uni.showToast({ title: '评价已提交', icon: 'success' })
+		setTimeout(() => {
+			uni.navigateBack()
+		}, 400)
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #f5f6f8;
+	}
+
+	.empty {
+		padding: 120rpx 32rpx;
+		align-items: center;
+	}
+
+	.empty-title {
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.card {
+		margin: 24rpx 32rpx 0 32rpx;
+		padding: 28rpx 24rpx;
+		border-radius: 24rpx;
+		background-color: #ffffff;
+	}
+
+	.cover { width: 120rpx; height: 120rpx; border-radius: 16rpx; margin-bottom: 16rpx; }
+	.shop {
+		font-size: 32rpx;
+		color: #1c2430;
+		font-weight: 700;
+	}
+
+	.ask {
+		margin-top: 8rpx;
+		font-size: 26rpx;
+		color: #8a93a0;
+	}
+
+	.stars {
+		flex-direction: row;
+		margin-top: 20rpx;
+	}
+
+	.star {
+		font-size: 52rpx;
+		color: #d5dbe3;
+		margin-right: 12rpx;
+	}
+
+	.star-on {
+		color: #ffb020;
+	}
+
+	.tags {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-top: 20rpx;
+	}
+
+	.tag {
+		margin: 0 12rpx 12rpx 0;
+		padding: 10rpx 18rpx;
+		border-radius: 999rpx;
+		background-color: #f5f6f8;
+	}
+
+	.tag-on {
+		background-color: #0097ff;
+	}
+
+	.tag-text {
+		font-size: 24rpx;
+		color: #5c6773;
+	}
+
+	.tag-text-on {
+		color: #ffffff;
+	}
+
+	.text {
+		margin-top: 8rpx;
+		height: 180rpx;
+		font-size: 28rpx;
+		color: #1c2430;
+		background-color: #f5f6f8;
+		border-radius: 16rpx;
+		padding: 16rpx;
+	}
+
+	.ph {
+		color: #a8b0ba;
+		font-size: 28rpx;
+	}
+
+	.btn {
+		margin: 32rpx;
+		height: 88rpx;
+		border-radius: 44rpx;
+		background-color: #0097ff;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.btn-text {
+		font-size: 30rpx;
+		color: #ffffff;
+		font-weight: 700;
+	}
+</style>
